@@ -19,7 +19,7 @@ ShellRoot {
   readonly property string pluginId: "starbay.hatchway"
   readonly property var apps: JSON.parse(appsFile.text())
   property var launches: []
-  readonly property var launcher: pluginLoader.item
+  readonly property var launcher: pluginLoader.item && pluginLoader.item.launcher
 
   FileView { id: appsFile; path: harness.dir + "/apps.json"; blockLoading: true }
   FileView { id: manifestFile; path: harness.pluginDir + "/manifest.json"; blockLoading: true }
@@ -47,18 +47,19 @@ ShellRoot {
     // Omarchy lets a plugin summon and hide only itself.
     _summon: function(id, payload) {
       if (id !== harness.pluginId) return false
-      harness.launcher.open(payload)
+      pluginLoader.item.open(payload)
       return true
     }
     _hide: function(id) {
       if (id !== harness.pluginId) return false
-      harness.launcher.close()
+      pluginLoader.item.close()
       return true
     }
   }
 
   Loader {
     id: pluginLoader
+    asynchronous: true
     source: Util.fileUrl(harness.pluginDir + "/Launcher.qml")
     onLoaded: {
       item.omarchyPath = Quickshell.env("OMARCHY_PATH")

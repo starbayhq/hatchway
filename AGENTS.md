@@ -34,7 +34,8 @@ To learn the host, read the shell's own code in `$OMARCHY_PATH/shell/` (`/usr/sh
 ```
 # The repo root is the plugin: `omarchy plugin add` clones it into ~/.config/omarchy/plugins/starbay.hatchway/
 manifest.json       # kind "menu", so the shell passes shell.appLibrary; keepLoaded
-Launcher.qml        # entry point: open()/close() from the shell, the IPC target, the global shortcuts
+Launcher.qml        # entry point: finishes any garbage collection, then builds Hatchway.qml in one go
+Hatchway.qml        # open()/close() from the shell, the IPC target, the global shortcuts
 Backend.qml         # routes each request to the feature that owns it; holds what the features share
 features/           # one file per part of Hatchway, all built on Feature.qml, which documents the contract
 services/           # QML that does I/O: processes, files, the clipboard, sockets
@@ -109,6 +110,7 @@ The CLI links a fresh `starbay.hatchway.dev-<ns>` path and asks Omarchy to resca
 Check each of these on the machine instead of assuming it; Omarchy changes often.
 
 - **Hyprland config is Lua.** `~/.config/hypr/hyprland.lua` `require`s `default.hypr.omarchy` and the user's `hypr.bindings` etc. `hatchway setup hyprland` writes only `~/.config/hypr/hatchway.lua` and appends one `require("hypr.hatchway")`. An existing `hatchway.lua` is never rewritten, so `hatchway doctor` checks the live binds and says what an older one lacks. Never edit Omarchy's files.
+- **Loading.** Qt 6.12.1 can break objects that are made while it collects garbage in steps: they lose functions and bindings, and nothing is logged. A busy shell can be collecting at any moment. `Launcher.qml` works around it, so keep it small and build nothing else there. `tests/headless/loading.case.sh` fails without it.
 - **Hotkey.** Omarchy uses Super+Space for its menu, Super+Alt+Space for the dock's app grid and Alt+Space for dictation when installed. Hatchway defaults to **Ctrl+Alt+Space** through `hl.dsp.global("hatchway:toggle")`, which starts no process. Never force a Super+Space swap.
 - **The submap.** While shown, Hatchway switches Hyprland to the `hatchway` submap, or Super+J would be Hyprland's split. The submap hides every other bind too, so `hatchway.lua` copies the hardware keys into it by running the binding files again with a stand-in `hl`. Don't run them with the real one: `hl.unbind` clears a chord from every submap, and `hl.on` and `hl.exec_cmd` would run twice.
 - **IPC.** `omarchy-shell <target> <fn> args…` answers over the shell's socket, falling back to `qs ipc`. `IpcHandler` functions must have typed params and return a string.
@@ -133,7 +135,7 @@ Check each of these on the machine instead of assuming it; Omarchy changes often
 
 ## Status
 
-The headless cases pass with Omarchy 4.6.2's shell on Quickshell 0.3.2. They fake Hyprland, so check what depends on it on a real one.
+The headless cases pass with Omarchy 4.6.3's shell on Quickshell 0.3.2. They fake Hyprland, so check what depends on it on a real one.
 
 T3 Code can pick up Hatchway’s project icon from a fresh checkout in either color scheme.
 

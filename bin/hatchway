@@ -333,20 +333,32 @@ cmd_setup_hyprland() {
   hyprctl reload >/dev/null && echo "reloaded Hyprland"
 }
 
-# QML errors the shell logged for the plugin dir as it's loaded now: everything
-# after the last "reloading: <name>" line. A missing import (ReferenceError)
-# leaves the window mapped but blank while IPC still answers, so the other
-# checks pass.
+# QML errors the shell logged for the plugin dir as it's loaded now, or caught
+# when it opened or closed the plugin: everything after the last "reloading:
+# <name>" line. A missing import (ReferenceError) leaves the window mapped but
+# blank while IPC still answers, so the other checks pass.
 plugin_errors() {
   local dir=$1
   qs log -p "${OMARCHY_PATH:-/usr/share/omarchy}/shell" 2>/dev/null \
     | sed 's/\x1b\[[0-9;]*m//g' \
-    | awk -v dir="$dir/" -v reload="reloading: ${dir##*/}" '
+    | awk -v dir="$dir/" -v threw="plugin $PLUGIN_ID " -v reload="reloading: ${dir##*/}" '
         substr($0, length($0) - length(reload) + 1) == reload { n = 0; delete seen; next }
-        index($0, dir) && /(Reference|Type|Syntax|Range)Error|unavailable|is not a type|is not defined|Cannot assign|Unable to assign/ {
+        (index($0, dir) || index($0, threw)) && /(Reference|Type|Syntax|Range)Error|unavailable|is not a type|is not defined|Cannot assign|Unable to assign/ {
           if (!($0 in seen)) { seen[$0] = 1; errs[n++] = $0 }
         }
         END { for (i = 0; i < n; i++) print errs[i] }'
+}
+
+# Whether it has read its files, which it does a moment after the shell starts.
+# Without them it still answers and searches, but saves nothing.
+backend_ready() {
+  local i ready
+  for i in {1..30}; do
+    ready=$(ipc call system.info null 2>/dev/null | jq -r '.data.ready' 2>/dev/null)
+    [[ $ready == false ]] || break
+    sleep 0.1
+  done
+  [[ $ready == true ]]
 }
 
 cmd_doctor() {
@@ -368,6 +380,12 @@ cmd_doctor() {
   check "plugin is enabled" bash -c "omarchy plugin list --json 2>/dev/null | jq -e --arg id '$PLUGIN_ID' 'any(.[]; .id == \$id and .enabled)'"
   check "plugin answers IPC" bash -c "[[ \$(omarchy-shell $IPC_TARGET ping) == ok ]]"
   check "backend answers" bash -c "omarchy-shell $IPC_TARGET call system.info null | grep -q '\"ok\":true'"
+  if backend_ready; then
+    printf '  ok    backend has read its files\n'
+  else
+    printf '  FAIL  backend has read its files\n        until it has, nothing is saved; try: omarchy restart shell\n'
+    bad=1
+  fi
   local loaded errors
   if managed; then loaded="$plugins_dir/$PLUGIN_ID"; else loaded=$(current_link); fi
   if ! command -v qs >/dev/null; then

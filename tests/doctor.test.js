@@ -6,8 +6,9 @@ const path = require("node:path")
 const { spawnSync } = require("node:child_process")
 
 // `hatchway doctor`, with stand-ins on PATH for the shell, Hyprland and `qs log`.
-// log(plugin) builds the shell log for the path the plugin is loaded from.
-function doctor(t, log, binds = []) {
+// log(plugin) builds the shell log for the path the plugin is loaded from; info is
+// what the running plugin says about itself.
+function doctor(t, log, binds = [], info = null) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "hatchway-doctor-")), root = path.join(__dirname, "..")
   t.after(() => fs.rmSync(home, { recursive: true, force: true }))
   const plugin = home + "/.config/omarchy/plugins/starbay.hatchway.dev-2"
@@ -15,7 +16,8 @@ function doctor(t, log, binds = []) {
   fs.symlinkSync(root, plugin)
   fs.writeFileSync(home + "/binds.json", JSON.stringify(binds))
   fs.writeFileSync(home + "/shell.log", log(plugin))
-  const fake = { "omarchy-shell": "exit 1", omarchy: "exit 1", hyprctl: '[[ $* == "-j binds" ]] && cat "$HOME/binds.json"', qs: '[[ $1 == log ]] && cat "$HOME/shell.log"' }
+  if (info) fs.writeFileSync(home + "/info.json", JSON.stringify({ ok: true, data: info }))
+  const fake = { sleep: "exit 0", "omarchy-shell": '[[ $* == "hatchway call system.info"* ]] && cat "$HOME/info.json"', omarchy: "exit 1", hyprctl: '[[ $* == "-j binds" ]] && cat "$HOME/binds.json"', qs: '[[ $1 == log ]] && cat "$HOME/shell.log"' }
   for (const [name, body] of Object.entries(fake)) fs.writeFileSync(home + "/bin/" + name, "#!/bin/bash\n" + body + "\n", { mode: 0o755 })
   return spawnSync(path.join(root, "bin/hatchway"), ["doctor"], {
     encoding: "utf8", env: { HOME: home, XDG_CONFIG_HOME: home + "/.config", OMARCHY_PATH: home, PATH: home + "/bin:" + process.env.PATH }
@@ -42,4 +44,12 @@ test("doctor reports the QML errors of the loaded plugin since its last reload, 
   assert.match(failing, /FAIL {2}the shell logged QML errors for the plugin:/)
   assert.equal(failing.split("ReferenceError: x is not defined").length, 2, failing)
   assert.match(failing, /Type Header unavailable/)
+})
+
+test("doctor fails a plugin that never read its files, or that the shell couldn't open", (t) => {
+  assert.match(doctor(t, () => "", [], { ready: true }), /ok {4}backend has read its files/)
+  for (const info of [{ ready: false }, null]) assert.match(doctor(t, () => "", [], info), /FAIL {2}backend has read its files\n.*omarchy restart shell/)
+  const threw = (id) => `\x1b[33m  WARN\x1b[97m qml\x1b[0m: plugin ${id} open() threw: TypeError: Property 'cancel' of object Script(0x1) is not a function\n`
+  assert.match(doctor(t, () => threw("starbay.hatchway").repeat(2) + threw("starbay.other")), /FAIL {2}the shell logged QML errors for the plugin:\n +plugin starbay\.hatchway open\(\) threw: .*\n +fix them/)
+  assert.match(doctor(t, () => threw("starbay.other")), /ok {4}no QML errors in the shell log/)
 })

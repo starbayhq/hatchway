@@ -37,6 +37,6 @@ test("the page that opens a web address can't be broken out of", () => {
 })
 
 test("no code hands private text to a command, or calls Raycast", () => {
-  const files = ["Backend.qml", "Launcher.qml", "bin/hatchway", ...["ui", "features", "services", "core"].flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => d + "/" + f))]
+  const files = ["Backend.qml", "Launcher.qml", "Hatchway.qml", "bin/hatchway", ...["ui", "features", "services", "core"].flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => d + "/" + f))]
   for (const file of files) assert.doesNotMatch(read(file), /\["wl-copy"|omarchy-clipboard-paste-text"|omarchy-agent|\braycast\.com/, file)
 })
