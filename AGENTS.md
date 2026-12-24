@@ -49,6 +49,7 @@ ui/LauncherWindow.qml, Header.qml, …   # what it looks like
 data/emoji.json     # built by bin/build-emoji from Unicode's emoji names and keywords
 bin/hatchway        # the CLI, plain bash
 docs/, branding/    # the manual, the design and the README's pictures
+assets/             # project logo and icon, exported by starbay-branding for hatchway
 preview.png         # the marketplace's picture, also in the README
 tests/              # see Commands
 ```
@@ -133,6 +134,8 @@ Check each of these on the machine instead of assuming it; Omarchy changes often
 ## Status
 
 The headless cases pass with Omarchy 4.6.2's shell on Quickshell 0.3.2. They fake Hyprland, so check what depends on it on a real one.
+
+T3 Code can pick up Hatchway’s project icon from a fresh checkout in either color scheme.
 
 - **Done:** root search with the Omarchy menu, aliases, favorites and suggestions; the calculator, quicklinks, web searches, script commands and Settings; clipboard history; snippets; file search; Switch Windows, emoji and Switch Theme; desktop hotkeys in the rows, opening on Applications or Commands.
 - **Gaps:** snippet expansion while typing; clipboard OCR, Paste Sequentially, rich text and renaming; quicklink icons, tags, import and "open with"; moving emoji pins; theme preview while moving through the list; `hatchway://` links.
