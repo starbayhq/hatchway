@@ -15,7 +15,8 @@ Its window is there from the start, transparent and without the keyboard, so ope
 One matcher (`core/Matcher.js`) serves the search, the Omarchy menu, emoji, windows and settings. From best to worst it
 knows the whole text, its beginning, a word, the starts of words (`gcal`), the inside of a word, some letters of a word
 (`nvim`) and typos. `core/Ranker.js` then puts what matches in order: your alias, what you opened for the same text
-before, how well it matches, and what you use most. Each use counts half as much after ten days.
+before, how well it matches, and what you use most. Each use counts half as much after ten days. What you used lately
+gets a head start: `code` finds the Visual Studio Code you use before a Codex you never open, though only that one starts with it.
 
 Omarchy’s menu alone has almost 500 items, so most of the work is leaving things out:
 

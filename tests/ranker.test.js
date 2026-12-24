@@ -50,6 +50,17 @@ test("going on after a text you opened something for keeps it on top for a while
   assert.deepEqual(rank([app("Tetris"), kitty], "tetr"), ["Tetris"], "but not when it no longer matches")
 })
 
+test("what you use goes before a better match that you don't, up to a point", () => {
+  const first = (query, ...items) => rank(items, query)[0], menu = (title, extra) => ({ id: title, type: "command", title, place: "Setup", ...extra })
+  const used = { frecency: 101 }
+  assert.equal(first("code", app("Codex"), app("Visual Studio Code", used)), "Visual Studio Code")
+  assert.equal(first("code", app("Codex"), app("Visual Studio Code", { frecency: 40 })), "Codex", "not lately")
+  assert.equal(first("code", app("Code"), app("Visual Studio Code", used)), "Code", "the whole name")
+  assert.equal(first("cale", menu("Calendar"), app("Tailscale", used)), "Calendar", "the middle of a word")
+  assert.equal(first("dock", app("Docker"), menu("Dock Visibility", used)), "Docker", "Omarchy's menu stays after the apps")
+  assert.equal(first("dock", menu("Docker"), menu("Hide Dock", used)), "Hide Dock")
+})
+
 test("without a query: what you use, then what has an alias, then apps, by name", () => {
   const items = [
     { id: "1", type: "command", title: "Zeta" }, app("Beta"), app("Alpha"),

@@ -10,6 +10,12 @@ var TYPE_PRIORITY = { application: 5, command: 4, quicklink: 3 }
 var EXACT = 5000000
 var CLEAR = 3000000
 
+// With what you used in the last ten days, or more often before that, the start
+// of any word counts as much as the start of the name does for the rest. An item
+// of Omarchy's menu still comes after the apps, as in Matcher.forMenu.
+var OFTEN = 50
+var STEP = 650000
+
 // How well a text you opened this for before fits: 30 when it's the same, 20
 // when it goes on, 11 to 13 when the query goes on by that many letters.
 var SAME = 30
@@ -35,9 +41,10 @@ function record(candidate, at, query, hits, nowMs) {
   var hit = hits && hits[candidate.id] || {}, title = hit.title || 0, subtitle = hit.subtitle || 0, keyword = hit.keyword || 0
   var frecency = candidate.frecency || 1, alias = aliasMatch(candidate.alias, query)
   var term = searchTermMatch(candidate.searchTerms, query, frecency, candidate.openedAt, nowMs)
-  var fits = alias !== "unmatched" || !candidate.disabled && (Math.max(title, subtitle) >= CLEAR || keyword >= (query.length > 2 ? CLEAR : EXACT))
+  var best = Math.max(title, subtitle), step = frecency >= OFTEN && best > CLEAR ? STEP * (candidate.place ? 0.15 : 1) : 0
+  var fits = alias !== "unmatched" || !candidate.disabled && (best >= CLEAR || keyword >= (query.length > 2 ? CLEAR : EXACT))
   return {
-    candidate: candidate, at: at, frecency: frecency, alias: alias, term: term, title: title, best: Math.max(title, subtitle), keyword: keyword,
+    candidate: candidate, at: at, frecency: frecency, alias: alias, term: term, title: title, best: best + step, keyword: keyword,
     exactSubtitle: subtitle === EXACT,
     type: TYPE_PRIORITY[candidate.type] || 0,
     matches: alias !== "unmatched" || title + subtitle + keyword > 0,

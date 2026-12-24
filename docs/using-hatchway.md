@@ -10,7 +10,7 @@ An empty search shows **Favorites**, **Suggestions** (what you use most), **Comm
 and **Applications**. Type and you get **Results**, and below them **Use “…” with…**, which hands your text to a web
 search, a quicklink or Search Files. A dot under an app’s icon means it is running.
 
-- **Short lists.** What you opened before for the same text comes first. The starts of words
+- **Short lists.** What you opened before for the same text comes first, and what you use a lot moves up. The starts of words
   (`gc` or `gchr` for Google Chrome) and other spaces (`wifi`, `fire fox`) count too. Typos and shortened words
   (`nvim`) only show when nothing matches clearly, and at most 20 results do. A guess at something in
   Omarchy’s menu that acts at once, like installing an app, comes last under **Did you mean…**, so `↵` never runs it by accident.
