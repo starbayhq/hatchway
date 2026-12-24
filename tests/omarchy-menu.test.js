@@ -74,7 +74,7 @@ test("the installed Omarchy's menu and its own conditions can be read", { skip: 
   const { items, error } = M.parse(fs.readFileSync(shell + "/default/omarchy/omarchy-menu.jsonc", "utf8"))
   assert.equal(error, "")
   assert.ok(items.length > 300, "only " + items.length)
-  for (const { action } of M.completed([], [])) assert.ok(fs.existsSync(shell + "/shell/plugins/panels/" + action.split("omarchy.")[1]), action)
+  for (const { action } of M.completed([], []).filter((i) => i.id !== "trigger.activity")) assert.ok(fs.existsSync(shell + "/shell/plugins/panels/" + action.split("omarchy.")[1]), action)
   const script = require(shell + "/shell/plugins/menu/MenuModel.js").guardScript(treeOf(sample).items)
   assert.deepEqual(M.parseGuardOutput(execFileSync("bash", ["-c", script], { encoding: "utf8" })).when, { "system.suspend": false })
 })

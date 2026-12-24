@@ -16,9 +16,9 @@ search, a quicklink or Search Files. A dot under an app’s icon means it is run
   Omarchy’s menu that acts at once, like installing an app, comes last under **Did you mean…**, so `↵` never runs it by accident.
 - **Omarchy’s menu.** Everything in it can be found from here, with where it lives, like *Appearance › Windows*. Add a
   word of that to narrow it down: `install zed`. Submenus open in place, and toggles show a ✓ when they are on.
-  The panels on Omarchy’s bar are here too (`wifi`, `sound`, `battery`, `brightness`), and everyday words work:
-  `restart`, `sleep`, `color picker`, `do not disturb`. What removes something, resets a configuration or ends your
-  session asks first.
+  The panels on Omarchy’s bar are here too (`wifi`, `sound`, `battery`, `brightness`), as is the system monitor
+  (`activity`), and everyday words work: `restart`, `sleep`, `color picker`, `do not disturb`.
+  What removes something, resets a configuration or ends your session asks first.
 - **Seldom used commands**, like Create Quicklink or Calculator History, show once you type or pick *Commands* with
   `Ctrl+P`.
 - **Your own shortcuts.** `Ctrl+K` on a result lists what you can do with it: give it an alias, make it a

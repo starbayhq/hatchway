@@ -52,7 +52,7 @@ function parse(raw) {
   return { items: items, error: "" }
 }
 
-// Panels of Omarchy's bar that its menu leaves out: [id, label, icon, plugin, words].
+// What Omarchy has and its menu leaves out. Panels of the bar: [id, label, icon, plugin, words].
 var PANELS = [
   ["setup.audio", "Audio", "\uf028", "omarchy.audio", ["sound", "volume", "speakers", "headphones", "microphone", "mute"]],   // nf-fa-volume_up
   ["setup.bluetooth", "Bluetooth", "\uf294", "omarchy.bluetooth", ["pair", "headphones", "devices"]],                          // nf-fa-bluetooth_b
@@ -64,12 +64,15 @@ var PANELS = [
   ["trigger.weather", "Weather", "\uf0c2", "omarchy.weather", ["forecast", "temperature", "rain"]]                             // nf-fa-cloud
 ].map(function(p) {
   return normalizeItem(p[0], { label: p[1], icon: p[2], aliases: p[4], when: "omarchy-bar get " + p[3] + " id", action: "omarchy-shell shell summon " + p[3] })
-})
+}).concat(normalizeItem("trigger.activity", {   // Omarchy hides btop from the apps and has a hotkey for it
+  label: "Activity", icon: "\uf201", aliases: ["activity monitor", "system monitor", "task manager", "processes", "cpu", "memory", "btop"],   // nf-fa-line_chart
+  when: "omarchy-cmd-present btop", action: "omarchy-launch-tui btop"
+}))
 
 // What people call the things that Omarchy has under another name.
 var WORDS = {
   "system.lock": ["lock screen"], "system.suspend": ["sleep"], "system.reboot": ["restart"], "system.logout": ["log out", "log off", "sign out"],
-  "system.shutdown": ["shut down", "power off", "turn off"],
+  "system.shutdown": ["shut down", "power off", "poweroff", "turn off"],
   "trigger.capture.color": ["color picker"], "trigger.capture.text": ["ocr", "extract text"], "trigger.capture.screenrecord": ["screen recording"],
   "trigger.toggle.notifications-off": ["do not disturb"], "trigger.toggle.notifications-on": ["do not disturb"],
   "trigger.toggle.idle-lock-on": ["keep awake", "caffeine"], "trigger.toggle.idle-lock-off": ["keep awake", "caffeine"],

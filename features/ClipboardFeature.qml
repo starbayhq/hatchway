@@ -14,7 +14,7 @@ Feature {
   prefixes: ["clipboard:"]
   candidates: [RootSearch.command({
     id: "builtin:clipboard-history", title: "Clipboard History", glyph: "\uf0ea",   // nf-fa-clipboard
-    keywords: ["clipboard manager", "history", "paste", "copy", "copied", "pasteboard"]
+    keywords: ["clipboard manager", "history", "paste", "copy", "copied", "pasteboard", "clear clipboard"]
   })]
   supersedes: history.config.clipboardHistory ? ["omarchy:trigger.clipboard-history"] : []
   view: ({

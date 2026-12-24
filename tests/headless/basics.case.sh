@@ -48,7 +48,8 @@ check "a click outside the card closes it" '.opened' false
 
 echo "only applications"
 request '{"op":"toggleOnly","filter":"applications"}' >/dev/null
-check "the shortcut lists only applications" '[.rows[] | select(.rowKind == "item") | .itemId | startswith("app:")] | length > 0 and all' true
+# With the keyboard: Qt can miss it leaving when it arrives in the same moment.
+check "the shortcut lists only applications" '.hasKeyboard and ([.rows[] | select(.rowKind == "item") | .itemId | startswith("app:")] | length > 0 and all)' true
 request '{"op":"toggleOnly","filter":"applications"}' >/dev/null
 check "a second press closes" '.opened' false
 open_launcher

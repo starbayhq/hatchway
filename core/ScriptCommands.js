@@ -101,7 +101,7 @@ function candidate(cmd, line) {
     type: "command",
     kind: "script",
     title: cmd.title,
-    subtitle: line || cmd.packageName,
+    subtitle: line || (cmd.packageName === "Script Commands" ? "" : cmd.packageName),   // the label says that
     keywords: [cmd.packageName].concat(cmd.description ? [cmd.description] : []),
     typeLabel: "Script Command",
     glyph: glyphFor(cmd.icon),

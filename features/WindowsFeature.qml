@@ -14,7 +14,7 @@ Feature {
   prefixes: [Windows.PREFIX]
   candidates: [RootSearch.command({
     id: "builtin:switch-windows", title: "Switch Windows", glyph: "\uf2d2",   // nf-fa-window_restore
-    keywords: ["window", "app switcher", "windows switch", "alt tab", "workspace"]
+    keywords: ["window", "app switcher", "windows switch", "alt tab", "workspace", "close window", "quit app"]
   })]
   view: ({
     layout: "list", placeholder: "Search windows…",
