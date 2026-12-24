@@ -1,0 +1,17 @@
+{
+  // A small stand-in for Omarchy's menu, so results don't depend on this
+  // machine. The commands only reach logging stubs.
+  "trigger": {"icon":"\udb85\udcde","label":"Trigger"},
+  "trigger.screenshot": {"icon":"\uf030","label":"Screenshot","action":"omarchy-capture-screenshot"},
+  "trigger.toggle": {"icon":"\udb81\udd0e","label":"Toggle"},
+  "trigger.toggle.nightlight": {"icon":"\uf186","label":"Nightlight","checked":"true","action":"omarchy-toggle-nightlight"},
+  "trigger.toggle.top-bar": {"icon":"\uf0c9","label":"Top Bar","checked":"false","action":"omarchy-toggle-bar"},
+  "setup": {"icon":"\ue615","label":"Setup","aliases":["settings"]},
+  "setup.audio": {"icon":"\uf028","label":"Audio","action":"omarchy-launch-audio"},
+  "setup.monitors": {"icon":"\uf108","label":"Monitors","action":"omarchy-launch-monitors"},
+  "setup.hidden": {"icon":"\uf070","label":"Hidden Here","when":"false","action":"omarchy-never"},
+  "setup.future": {"icon":"\uf013","label":"Future Things","provider":"not-one-we-know"},
+  "system": {"icon":"\uf011","label":"System"},
+  "system.lock": {"icon":"\uf023","label":"Lock","action":"omarchy-system-lock"},
+  "system.shutdown": {"icon":"\udb81\udc25","label":"Shutdown","action":"omarchy-system shutdown"}
+}

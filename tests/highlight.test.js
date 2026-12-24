@@ -1,0 +1,30 @@
+const test = require("node:test")
+const assert = require("node:assert/strict")
+const Highlight = require("../core/Highlight.js")
+
+test("titles never reach StyledText as markup", () => {
+  const shown = (markup) => markup.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
+  for (const title of ["<b>Bold</b>", '<img src="file:///etc/hostname">', "<img src=x onerror='alert(1)'>", "&amp; &lt;b&gt; &#60; &nbsp;", '</font><font color="red">x</font>', "a < b  && c > d", "<", "&"]) {
+    for (const query of ["", "b", "img", "font", "&", "<", "amp", title]) {
+      const text = Highlight.markup(title, Highlight.ranges(title, query), "#ffffffff").replace(/<font color="#ffffffff">|<\/font>/g, "")
+      assert.equal(shown(text), title, `${query} in ${title}`)
+      assert.doesNotMatch(text, /[<>"]|&(?!(?:amp|lt|gt|quot|nbsp);)/, "only our own tags and entities")
+    }
+  }
+  assert.equal(Highlight.markup("a\u0000b\nc", [], "#abcdef"), "ab c", "a NUL would end the text")
+})
+
+test("the letters that matched are marked, by word and never through a character", () => {
+  for (const [query, expected] of [
+    ["FIR", "[Fir]efox"], ["se", "Mouse [Se]ttings"], ["lw", "[L]ibreOffice [W]riter"], ["libre writer", "[Libre]Office [Writer]"], ["night light", "[Nightlight]"],
+    ["cafe", "[Café] Bar"], ["cafe", "[Cafe\u0301] Bar"], ["stras", "[Straß]e"], ["irefox", "𝔉[irefox]"], ["👩", "[👩‍💻] Coder"], ["ह", "[हिन्दी] मूल"],
+    ["browser", "Firefox"], ["firefoc", "Firefox"], ["rx", "Firefox"], [" ", "Firefox"]
+  ]) {
+    const title = expected.replace(/[[\]]/g, "")
+    let out = "", at = 0
+    for (const [from, to] of Highlight.ranges(title, query)) { out += title.slice(at, from) + "[" + title.slice(from, to) + "]"; at = to }
+    assert.equal(out + title.slice(at), expected, query)
+  }
+  const long = "x lorem ipsum dolor ".repeat(1000) + "needle"
+  assert.deepEqual(Highlight.ranges(long, "needle"), [[long.length - 6, long.length]])
+})

@@ -1,0 +1,17 @@
+[
+  { "id": "firefox", "name": "Firefox", "genericName": "Web Browser", "keywords": ["internet", "www"], "icon": "firefox", "color": "#e8703a" },
+  { "id": "org.example.Files", "name": "Files", "genericName": "File Manager", "keywords": ["folder"], "icon": "files", "color": "#4a90d9" },
+  { "id": "org.example.Calculator", "name": "Calculator", "genericName": "Calculator", "keywords": ["sum"], "icon": "calculator", "color": "#7a8290" },
+  { "id": "org.example.Terminal", "name": "Terminal", "genericName": "Terminal Emulator", "keywords": ["shell", "prompt"], "icon": "terminal", "color": "#2f3542" },
+  { "id": "org.example.TextEditor", "name": "Text Editor", "genericName": "Editor", "keywords": ["write"], "icon": "text-editor", "color": "#c9a227" },
+  { "id": "org.example.Music", "name": "Music", "genericName": "Music Player", "keywords": ["songs"], "icon": "music", "color": "#c0508f" },
+  { "id": "org.example.Photos", "name": "Photos", "genericName": "Image Viewer", "keywords": ["pictures"], "icon": "photos", "color": "#46a06e" },
+  { "id": "org.example.Calendar", "name": "Calendar", "genericName": "Calendar", "keywords": ["events"], "icon": "calendar", "color": "#d0524f" },
+  { "id": "org.example.Mail", "name": "Mail", "genericName": "Email Client", "keywords": ["inbox"], "icon": "mail", "color": "#5a6fd0" },
+  { "id": "org.example.Maps", "name": "Maps", "genericName": "Maps", "keywords": ["places"], "icon": "maps", "color": "#3f9e9a" },
+  { "id": "org.example.Notes", "name": "Notes", "genericName": "Notes", "keywords": ["memo"], "icon": "notes", "color": "#d9a441" },
+  { "id": "org.example.Clock", "name": "Clock", "genericName": "Clock", "keywords": ["alarm", "timer"], "icon": "clock", "color": "#6b5bb5" },
+  { "id": "org.example.Contacts", "name": "Contacts", "genericName": "Address Book", "keywords": ["people"], "icon": "contacts", "color": "#a56a43" },
+  { "id": "org.example.Videos", "name": "Videos", "genericName": "Video Player", "keywords": ["movies"], "icon": "videos", "color": "#8a4fb0" },
+  { "id": "org.example.Weather", "name": "Weather", "genericName": "Forecast", "keywords": ["rain"], "icon": "weather", "color": "#3c8dc5" }
+]

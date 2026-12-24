@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Glob, not a directory: Node 24 doesn't expand `node --test tests/`.
+      # The live Omarchy menu test skips itself when Omarchy isn't installed.
+      - name: Unit tests
+        run: node --test tests/*.test.js
+
+      - name: Shell syntax
+        run: |
+          for script in bin/hatchway tests/smoke.sh tests/headless.sh tests/headless/*.sh; do
+            bash -n "$script"
+          done
+
+      - name: Plugin manifest is valid JSON
+        run: node -e 'JSON.parse(require("fs").readFileSync("manifest.json", "utf8"))'

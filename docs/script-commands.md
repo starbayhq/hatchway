@@ -1,0 +1,26 @@
+# Script commands
+
+Every executable script in `~/.config/hatchway/script-commands/` becomes a command, with the same headers as
+[Raycast’s Script Commands](https://github.com/raycast/script-commands):
+
+```bash
+#!/bin/bash
+# @raycast.schemaVersion 1
+# @raycast.title Switch Display
+# @raycast.mode silent
+# @raycast.icon 🖥️
+# @raycast.argument1 { "type": "dropdown", "placeholder": "Input", "data": [{"title": "Mac mini", "value": "x0091"}, {"title": "MacBook Pro", "value": "x00d0"}] }
+
+monitor-input-cycle "$1" && echo "Switching display"
+```
+
+- Up to three arguments (`text`, `password` or `dropdown`) show as fields next to the search. `Tab` moves into them, and
+  `←`/`→` choose from a dropdown.
+- `compact` shows the last line the script prints in the footer, `silent` the same after closing the launcher.
+- `inline` shows the first line beside the title and renews it every `refreshTime` (such as `5m`) while Hatchway is open.
+- `fullOutput` shows everything as it arrives. `↵` copies it, `Ctrl+S` stops the script and `Ctrl+R` runs it again. Going
+  back stops the script; closing Hatchway lets it finish.
+- `needsConfirmation` asks first, and `currentDirectoryPath` sets the folder the script runs in.
+- Scripts need `chmod +x` and a `#!` line. New ones show up the next time you open Hatchway.
+
+**Create Script Command** writes one to start from and opens it in your editor.

@@ -1,0 +1,14 @@
+BrowserOpener 1.0 BrowserOpener.qml
+CalculatorData 1.0 CalculatorData.qml
+ClipboardWatcher 1.0 ClipboardWatcher.qml
+ClipboardWriter 1.0 ClipboardWriter.qml
+ConfigFile 1.0 ConfigFile.qml
+FileSearch 1.0 FileSearch.qml
+Hud 1.0 Hud.qml
+OmarchyMenuSource 1.0 OmarchyMenuSource.qml
+ScriptCommandSource 1.0 ScriptCommandSource.qml
+Script 1.0 Script.qml
+ScriptRunner 1.0 ScriptRunner.qml
+Store 1.0 Store.qml
+ThemeSource 1.0 ThemeSource.qml
+Windows 1.0 Windows.qml

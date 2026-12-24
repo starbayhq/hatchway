@@ -1,0 +1,224 @@
+// Which candidates a query matches and how well, typos included. The rules are
+// ported from Flea (https://github.com/thisisgm/flea), MIT License, Copyright
+// (c) 2026 GM; THIRD-PARTY.md has the license text.
+//
+// A text scores by the best of these: it is the query, starts with it, has a
+// word that does, or has a word one or two typos from it. A title may also have
+// it in the starts of its words ("gcal"), inside a word, or as some of a word's
+// letters ("nvim").
+// This runs on the shell's UI thread for every letter typed, in an engine where
+// only built-ins like indexOf are fast. So a candidate's texts are kept joined,
+// as in "\0One keyword\0Another one\0", and searched together.
+
+var EXACT = 5000000
+var PREFIX = 4000000
+var WORD = 3500000
+var STARTS = 3400000
+var INSIDE = 3000000
+var SHORTENED = 2500000
+var TYPO = 2000000
+
+var TRANSLIT = {
+  "ß": "ss", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D",
+  "ł": "l", "Ł": "L", "œ": "oe", "Œ": "OE", "þ": "th", "Þ": "Th", "ð": "d", "Ð": "D",
+  "ı": "i", "ħ": "h", "Ħ": "H"
+}
+
+function transliterate(s) {
+  var text = String(s === undefined || s === null ? "" : s)
+  if (!/[^\x00-\x7f]/.test(text)) return text
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x00-\x7f]/g, function(ch) { return TRANSLIT[ch] || ch })
+}
+
+function isLetter(ch) {
+  return (ch >= "a" && ch <= "z") || (ch > "\x7f" && /[\u00c0-\u1fff\u2c00-\u2dff\u3040-\ud7ff\uf900-\ufdff]/.test(ch))
+}
+
+// The end of a text, a space, or one of - . / _
+function isBreak(code) { return code === 0 || code === 32 || (code >= 45 && code <= 47) || code === 95 }
+
+// ------------------------------------------------------------ the texts
+
+function join(texts) {
+  var raw = transliterate("\0" + texts.join("\0") + "\0")
+  return { raw: raw, lower: raw.toLowerCase(), words: null }
+}
+
+// c.place, where a menu item is, only helps to tell items apart: it matches
+// next to a word of the item itself, as in "install zed", never on its own.
+function prepare(c) {
+  var title = c.title || "", subtitle = c.subtitle || "", keywords = c.keywords || []
+  var texts = !c.place && subtitle.toLowerCase() !== title.toLowerCase() ? [subtitle] : []
+  return {
+    id: c.id, inMenu: !!c.place, title: join([title]), subtitle: join(texts), keyword: join(keywords),
+    own: join([title].concat(texts, keywords)), all: join([title, subtitle].concat(keywords))
+  }
+}
+
+// A word starts after a break, or at a capital after anything else.
+function isStart(text, at) {
+  var before = text.lower.charCodeAt(at - 1)
+  return isBreak(before) || (text.raw.charCodeAt(at) !== text.lower.charCodeAt(at) && text.raw.charCodeAt(at - 1) === before)
+}
+
+// Where words start, and up to the next break their length and which of a to z
+// they have, a bit each. The first word comes last.
+function wordsOf(text) {
+  if (text.words) return text.words
+  text.words = []
+  for (var i = text.lower.length - 1, length = 0, letters = 0; i > 0; i--) {
+    var code = text.lower.charCodeAt(i)
+    if (isBreak(code)) { length = letters = 0; continue }
+    length++
+    if (code >= 97 && code <= 122) letters |= 1 << code - 97
+    if (isStart(text, i)) text.words.push({ at: i, length: length, letters: letters })
+  }
+  return text.words
+}
+
+// ---------------------------------------------------------- the matching
+
+function parse(query) {
+  function counts(ch) { return isLetter(ch) || (ch >= "0" && ch <= "9") }
+  var text = transliterate(query).toLowerCase(), chars = text.split(""), count = chars.filter(counts).length
+  var typos = !chars.length || !counts(chars[0]) || count < 4 ? 0 : count < 8 ? 1 : 2
+  return { text: text, tight: tighten(text), words: text.split(/\s+/), chars: chars, needed: tighten(text).split(""), typos: typos, firstWord: typos ? wordsOf(join([text])).pop() : null }
+}
+
+// How many of the query's letters are nowhere in there, each of them a typo, or
+// Infinity when that rules a match out. "Shutdown" lacks nothing of "shut down".
+function missing(lower, query) {
+  for (var i = 0, count = 0; i < query.needed.length; i++)
+    if (lower.indexOf(query.needed[i]) < 0 && (++count > query.typos || !isLetter(query.needed[i]))) return Infinity
+  return count
+}
+
+// Whether one of its words starts with this.
+function startsWord(text, start) {
+  for (var at = text.lower.indexOf(start); at >= 0; at = text.lower.indexOf(start, at + 1)) if (isStart(text, at)) return true
+  return false
+}
+
+// Without what separates words: "Wi-Fi" as "wifi".
+function tighten(text) { return text.replace(/[ _./-]/g, "") }
+
+// Whether the letters are starts of words that follow each other: "gc" and
+// "gcal" for Google Calendar, "vscode" for Visual Studio Code. Goes through the
+// words once, with every number of letters the ones so far can stand for.
+function areStarts(text, letters) {
+  for (var words = wordsOf(text), w = words.length - 1, reached = [0], seen = []; w >= 0; w--) {
+    var next = [0]
+    for (var r = 0; r < reached.length; r++)
+      for (var n = reached[r], at = words[w].at; text.lower[at] === letters[n]; at++) {
+        if (++n === letters.length) return true
+        if (seen[n] !== w) next.push(n)
+        seen[n] = w
+      }
+    reached = next
+  }
+  return false
+}
+
+// How many letters of a word were left out to get the query, which starts like
+// it, or Infinity.
+function leftOut(lower, word, chars) {
+  for (var i = 1, at = word.at; i < chars.length; i++) {
+    at = lower.indexOf(chars[i], at + 1)
+    if (at < 0 || at >= word.at + word.length) return Infinity
+  }
+  return at - word.at + 1 - chars.length
+}
+
+// The fewest typos that make the query from its i-th letter on the start of what
+// is at `at`, up to `left`: a wrong, extra, dropped or swapped letter each. Only
+// letters are ever typos, and with one dropped the match must end a word.
+function countTypos(text, at, query, i, left, dropped) {
+  var lower = text.lower, chars = query.chars, best = Infinity
+  while (true) {
+    var rest = chars.length - i
+    if (!rest && !dropped) return 0
+    if (rest <= left && (!isLetter(lower[at]) || isStart(text, at)) && chars.slice(i).every(isLetter)) best = Math.min(best, rest)
+    if (!rest || lower[at] !== chars[i]) break
+    i++
+    at++
+  }
+  if (!left || !best) return best
+  var here = isLetter(lower[at]), typed = rest > 0 && isLetter(chars[i])
+  if (here) best = Math.min(best, 1 + countTypos(text, at + 1, query, i, left - 1, dropped))
+  if (typed) best = Math.min(best, 1 + countTypos(text, at, query, i + 1, left - 1, true))
+  if (here && typed) best = Math.min(best, 1 + countTypos(text, at + 1, query, i + 1, left - 1, dropped))
+  if (here && typed && lower[at] === chars[i + 1] && lower[at + 1] === chars[i])
+    best = Math.min(best, 1 + countTypos(text, at + 2, query, i + 2, left - 1, dropped))
+  return best
+}
+
+function score(text, query, isTitle) {
+  var lower = text.lower, lacking = missing(lower, query), letters = query.needed.length
+  if (lacking === 0) {
+    if (lower.indexOf("\0" + query.text) >= 0) return lower.indexOf("\0" + query.text + "\0") >= 0 ? EXACT : PREFIX
+    if (startsWord(text, query.text)) return WORD
+    if (isTitle && letters > 1) {
+      if (tighten(lower).indexOf("\0" + query.tight) >= 0 || areStarts(text, query.tight)) return STARTS
+      for (var w = 0, words = wordsOf(text), left = Infinity; w < words.length; w++) {
+        if (lower[words[w].at] === query.needed[0]) left = Math.min(left, leftOut(lower, words[w], query.needed))
+      }
+      if (letters > 2 && lower.indexOf(query.text) >= 0) return INSIDE
+      if (left < Infinity) return SHORTENED - left * 1000
+    }
+  }
+  if (query.typos && lacking < Infinity) {
+    var typos = fewestTypos(text, query)
+    if (typos < Infinity) return TYPO - typos * 1000
+  }
+  return null
+}
+
+function fewestTypos(text, query) {
+  var best = Infinity, lower = text.lower, chars = query.chars
+  for (var w = 0, words = wordsOf(text); w < words.length; w++) {
+    // Hardly anyone gets the first letter wrong, but it may trade places.
+    var at = words[w].at
+    if (lower[at] !== chars[0] && (lower[at] !== chars[1] || lower[at + 1] !== chars[0])) continue
+    // Quick to see: more letters lacking than typos allowed, or a wrong length.
+    var lacks = query.firstWord.letters & ~words[w].letters, longer = words[w].length - query.firstWord.length
+    for (var n = 0; n < query.typos; n++) lacks &= lacks - 1
+    if (lacks || longer < -query.typos || (longer > query.typos && query.firstWord.length < chars.length)) continue
+    best = Math.min(best, countTypos(text, at, query, 0, query.typos, false))
+  }
+  return best
+}
+
+// Omarchy's menus name an app several times ("Chrome" to install, remove or make
+// the default), so the app itself goes before all of those. And most items do
+// something at once, so a guess at one takes a longer word with a typo in it:
+// "mute" must not install Muse.
+function forMenu(score, query) {
+  if (score >= INSIDE) return INSIDE + (score - INSIDE) * 0.15
+  return score < TYPO && query.needed.length > 4 ? score / 10 : 0
+}
+
+// The last list searched, prepared: the next letter searches it again.
+var known = { list: null, prepared: [] }
+
+// {candidate id: {title, subtitle, keyword}} for the candidates that match, each
+// its score or null. A list must not change once searched.
+function hits(candidates, query) {
+  var out = Object.create(null), q = parse(String(query || "").trim())
+  if (!q.text) return out
+  if (known.list !== candidates) known = { list: candidates, prepared: candidates.map(prepare) }
+  known.prepared.forEach(function(c) {
+    if (missing(c.all.lower, q) === Infinity) return
+    var hit = { title: score(c.title, q, true), subtitle: score(c.subtitle, q), keyword: score(c.keyword, q) }
+    // Several words each start one of the candidate's, in any order.
+    if (q.words.length > 1 && q.words.every(function(w) { return startsWord(c.all, w) }) && q.words.some(function(w) { return startsWord(c.own, w) }))
+      hit.keyword = Math.max(hit.keyword, WORD)
+    if (c.inMenu) {
+      hit.title = forMenu(hit.title, q)
+      if (hit.keyword < INSIDE) hit.keyword = forMenu(hit.keyword, q)
+    }
+    if (hit.title || hit.subtitle || hit.keyword) out[c.id] = hit
+  })
+  return out
+}
+
+if (typeof module !== "undefined") module.exports = { transliterate: transliterate, hits: hits }

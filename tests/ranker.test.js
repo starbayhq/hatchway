@@ -1,0 +1,89 @@
+const test = require("node:test")
+const assert = require("node:assert/strict")
+const M = require("../core/Matcher.js")
+const R = require("../core/Ranker.js")
+
+const NOW = 1_800_000_000_000
+const DAY_MS = 86_400_000
+const rank = (items, query) => R.rank(items, query, { nowMs: NOW, hits: M.hits(items, query) }).map((c) => c.title)
+const app = (title, extra = {}) => ({ id: title, type: "application", title, ...extra })
+
+test("query 'fir' over a realistic app list", () => {
+  const apps = ["Firefox", "Files", "Fire Dragon", "Chromium", "Signal", "LibreOffice Writer", "Alacritty", "Font Viewer"].map((t) => app(t))
+  assert.deepEqual(rank(apps, "fir"), ["Firefox", "Fire Dragon"])
+  apps[2].frecency = 101
+  assert.deepEqual(rank(apps, "fir"), ["Fire Dragon", "Firefox"])
+})
+
+test("aliases: exact beats everything, prefix beats a better title", () => {
+  assert.equal(R.aliasMatch("ff", "ff"), "exact")
+  assert.equal(R.aliasMatch("ffx", "ff"), "prefix")
+  assert.equal(R.aliasMatch("f", "ff"), "unmatched")
+  const items = [
+    app("Firefox", { alias: "ff" }),
+    { id: "c", type: "command", title: "ff", frecency: 500 },
+    app("Fluffy")
+  ]
+  assert.equal(rank(items, "ff")[0], "Firefox")
+  const prefix = [app("Fluffy Forest"), { id: "x", type: "command", title: "Xylophone", alias: "flu" }]
+  assert.deepEqual(rank(prefix, "fl"), ["Xylophone", "Fluffy Forest"])
+})
+
+test("search terms: exact beats a stronger title, expires after 17 days", () => {
+  const terms = [{ term: "browser", at: NOW - DAY_MS }]
+  const match = (query, frecency = 101, openedAt = NOW - DAY_MS) => R.searchTermMatch(terms, query, frecency, openedAt, NOW)
+  assert.deepEqual(["browser", "brow", "browsers!", "browser1234"].map((q) => match(q)), [30, 20, 12, 0])
+  assert.deepEqual([match("browser", 1), match("browser", 101, NOW - 18 * DAY_MS)], [0, 0])
+
+  const items = [
+    app("Firefox", { keywords: ["web browser"], frecency: 101, openedAt: NOW - DAY_MS, searchTerms: [{ term: "web" }] }),
+    app("Web Builder")
+  ]
+  assert.deepEqual(rank(items, "web"), ["Firefox", "Web Builder"])
+  items[0].openedAt = NOW - 18 * DAY_MS
+  assert.deepEqual(rank(items, "web"), ["Web Builder", "Firefox"])
+})
+
+test("going on after a text you opened something for keeps it on top for a while", () => {
+  const kitty = app("Kitty", { keywords: ["terminal"], frecency: 50, openedAt: NOW - DAY_MS, searchTerms: [{ term: "t" }] })
+  assert.deepEqual(rank([app("Termius"), kitty], "term"), ["Kitty", "Termius"])
+  assert.deepEqual(rank([app("Tetris"), kitty], "tetr"), ["Tetris"], "but not when it no longer matches")
+})
+
+test("without a query: what you use, then what has an alias, then apps, by name", () => {
+  const items = [
+    { id: "1", type: "command", title: "Zeta" }, app("Beta"), app("Alpha"),
+    { id: "4", type: "command", title: "Gamma", alias: "g" }, { id: "7", type: "quicklink", title: "Hot", frecency: 300 }
+  ]
+  assert.deepEqual(rank(items, ""), ["Hot", "Gamma", "Alpha", "Beta", "Zeta"])
+})
+
+test("exact titles win over fuzzy ones in a bucket", () => {
+  const items = [app("Code Editor"), { id: "c", type: "command", title: "Code" }]
+  assert.deepEqual(rank(items, "code"), ["Code", "Code Editor"])
+})
+
+test("a title matches by its words, inside them, with other spaces and by the starts of its words", () => {
+  const items = ["Google Chrome", "Wi-Fi", "Firefox", "Search Files", "Visual Studio Code"].map((t) => app(t))
+  for (const [query, expected] of [["chrome", "Google Chrome"], ["googlechr", "Google Chrome"], ["gc", "Google Chrome"], ["gchr", "Google Chrome"], ["vscode", "Visual Studio Code"],
+    ["wifi", "Wi-Fi"], ["fire fox", "Firefox"], ["fox", "Firefox"], ["files search", "Search Files"]])
+    assert.deepEqual(rank(items, query), [expected], query)
+})
+
+test("a guess shows only when nothing matches clearly", () => {
+  const items = [app("Files"), app("Firmware"), app("Editor", { keywords: ["files"] }), app("Zed", { disabled: true })]
+  assert.deepEqual(rank(items, "fi"), ["Files", "Firmware"], "two letters are too few for a keyword")
+  assert.deepEqual([rank(items, "fwre"), rank(items, "flies"), rank(items, "zed")], [["Firmware"], ["Files", "Editor"], ["Zed"]])
+  assert.deepEqual([rank([app("Toggle Laptop Display")], "today"), rank([app("Rounded Corners")], "sound")], [[], []], "some letters are not enough")
+})
+
+test("a menu's name only narrows down what is in it, and an app goes before the entries about it", () => {
+  const entry = (title, place) => ({ id: place + title, type: "command", title, subtitle: place, place })
+  const items = [entry("Chrome", "Install › Browser"), entry("DNS", "Setup › Network"), entry("Setup", ""), app("Google Chrome")]
+  assert.deepEqual(rank(items, "chrome"), ["Google Chrome", "Chrome"])
+  assert.deepEqual([rank(items, "setup"), rank(items, "setup dns"), rank(items, "browser")], [["Setup"], ["DNS"], []])
+  assert.deepEqual([rank(items, "chr"), rank(items, "chorme")], [["Google Chrome", "Chrome"], ["Google Chrome", "Chrome"]], "nor does a menu item win a guess")
+  assert.deepEqual([rank([entry("Muse", "Install › AI")], "mute"), rank([entry("Sudoless Docker", "Setup")], "sss"), rank([entry("Screenshot", "Capture")], "screenshto")],
+    [[], [], ["Screenshot"]], "a guess at one needs a typo in a longer word")
+  assert.equal(rank([entry("VSCode", "Setup › Editor"), app("Visual Studio Code")], "vscode")[0], "Visual Studio Code")
+})

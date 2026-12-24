@@ -1,0 +1,57 @@
+#!/bin/bash
+# Opening, finding, moving, launching and closing.
+. "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
+start_session 1280x800 1
+
+echo "opening"
+check "closed at start, without the keyboard" '[.opened, .hasKeyboard] | join(",")' "false,false"
+open_launcher
+check "open shows the root list" '[.view, .query, (.rows | length > 20)] | join(",")' "root,,true"
+check "every sample app is listed" '[.rows[] | select(.itemId | startswith("app:"))] | length' 15
+check "the first command is selected" '.selectedIndex == ([.rows[].rowKind] | index("item"))' true
+shot root-1x
+first=$(state .selectedIndex)
+key Down
+check "Down selects the next row" ".selectedIndex > $first" true
+key Up
+check "Up goes back" .selectedIndex "$first"
+
+echo "launching"
+type_text $'fire\n'
+check "Enter right after typing launches what was typed" '[(.launches[].id), .opened] | map(tostring) | join(",")' firefox,false
+settle
+[[ $(calls uwsm-app) == '{"command":"uwsm-app","args":["--","gtk-launch","--","firefox.desktop"]}' ]] &&
+  pass "the launch reached uwsm-app once" || bad "uwsm-app calls: $(calls uwsm-app)"
+open_launcher
+type_text "music"
+check "typing searches" '[.query, .selected.title, .searchPending] | join(",")' "music,Music,false"
+settle
+forget_calls
+click $(center '.rows[] | select(.itemId == "app:org.example.Music") | .rect')
+check "a click launches the row" '[(.launches[].id), .opened] | map(tostring) | join(",")' org.example.Music,false
+
+echo "closing"
+open_launcher
+type_text "fire"
+key ctrl+k
+check "Ctrl+K opens the action panel" '[.actionPanelOpen, (.panel.actions | length > 3)] | join(",")' true,true
+shot actions-1x
+key Escape
+check "Esc closes only the panel" '[.actionPanelOpen, .opened, .query] | join(",")' "false,true,fire"
+key Escape
+check "then clears the query" '[.query, .opened] | join(",")' ",true"
+key Escape
+check "then closes the launcher" '[.opened, .hasKeyboard] | join(",")' "false,false"
+open_launcher
+click 5 5
+check "a click outside the card closes it" '.opened' false
+
+echo "only applications"
+request '{"op":"toggleOnly","filter":"applications"}' >/dev/null
+check "the shortcut lists only applications" '[.rows[] | select(.rowKind == "item") | .itemId | startswith("app:")] | length > 0 and all' true
+request '{"op":"toggleOnly","filter":"applications"}' >/dev/null
+check "a second press closes" '.opened' false
+open_launcher
+check "the next opening lists everything" '[.rows[] | select(.rowKind == "item") | .itemId | startswith("app:")] | all' false
+
+exit $headless_fail

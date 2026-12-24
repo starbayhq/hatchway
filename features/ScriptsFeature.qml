@@ -1,0 +1,156 @@
+import QtQuick
+import Quickshell.Io
+import qs.Commons
+import "../services"
+import "../core/RootSearch.js" as RootSearch
+import "../core/ScriptCommands.js" as ScriptCommands
+
+// Script Commands: the user's own scripts as commands.
+Feature {
+  id: scripts
+
+  kinds: ["script-output"]
+  prefixes: ["output:"]
+  candidates: source.commands.map(function(c) { return ScriptCommands.candidate(c, scripts.lines[c.path]) }).concat([
+    { id: "builtin:create-script-command", title: "Create Script Command", keywords: ["script", "new", "template"], arguments: [{ name: "name", placeholder: "Name", required: true }] },
+    { id: "builtin:script-commands-folder", title: "Open Script Commands Folder", keywords: ["script"] }
+  ].map(function(c) { return RootSearch.command(Object.assign({ browsable: false, glyph: "\uf120" }, c)) }))   // nf-fa-terminal
+
+  function opened() { source.refresh() }
+
+  readonly property var editAction: ({ id: "edit-script", title: "Edit Script", shortcut: "Ctrl E", section: "script", icon: "edit" })
+  function commandActions(candidate) {
+    if (!candidate.script) return [{ id: "open", title: candidate.title, icon: "open" }]
+    return [{ id: "open", title: "Run Script", icon: "run" }, scripts.editAction, { id: "show-folder", title: "Show in Folder", section: "script", icon: "folder" }]
+  }
+  function commandAbout(candidate) { return candidate.script ? [{ label: "Script", value: candidate.script.path }, { label: "Mode", value: candidate.script.mode }] : [] }
+
+  function argumentsFor(candidate, request) {
+    var args = ScriptCommands.argv(candidate.script, request.arguments || {})
+    if (args.error) throw new Error(args.error)
+    return args.argv
+  }
+
+  function question(script) {
+    return script.needsConfirmation ? { title: script.title, message: "Are you sure you want to run this script?", primary: "Run", destructive: false } : null
+  }
+  function commandConfirmation(action, candidate, request) {
+    if (action !== "open" || !candidate.script || !candidate.script.needsConfirmation) return null
+    scripts.argumentsFor(candidate, request)
+    return scripts.question(candidate.script)
+  }
+
+  function run(action, candidate, request) {
+    var script = candidate.script
+    if (action === "edit-script") return scripts.edit(script.path)
+    if (action === "show-folder" || candidate.id === "builtin:script-commands-folder") {
+      scripts.host.openTarget(source.directory)
+      return { close: true }
+    }
+    if (action !== "open") throw new Error("Unknown action " + action)
+    if (!script) return scripts.create(String(request.arguments.name || "").trim() || "Script")
+    var args = scripts.argumentsFor(candidate, request), last = scripts.runs[script.path]
+    if (script.mode === "fullOutput") {
+      // Closing the launcher leaves it running; this is the way back to it.
+      if (!last || !last.running) scripts.start(script, args)
+      return { push: { kind: "script-output", title: script.title, path: script.path } }
+    }
+    scripts.start(script, args)
+    if (script.mode === "silent") return { close: true }
+    return { toast: { style: "success", title: "Running " + script.title + "…" } }
+  }
+
+  ScriptCommandSource {
+    id: source
+    directory: scripts.host.directoriesReady ? scripts.host.paths.scriptCommands : ""
+    onDirectoryChanged: refresh()
+  }
+
+  // Each script's last run, by path.
+  property var runs: ({})
+  function start(script, args) {
+    var last = scripts.runs[script.path]
+    if (last && !last.running) last.destroy()
+    scripts.runs = Object.assign({}, scripts.runs, { [script.path]: runner.run(script, args) })
+  }
+
+  // What the inline scripts printed, by path.
+  property var lines: ({})
+
+  ScriptRunner {
+    id: runner
+    onFinished: function(run) {
+      var script = run.script, result = ScriptCommands.outcome(run)
+      if (script.mode === "inline") {
+        if (result.title !== scripts.lines[script.path]) scripts.lines = Object.assign({}, scripts.lines, { [script.path]: result.title })
+      } else if (script.mode === "silent") scripts.host.hud(result.title)
+      else if (!run.watched) scripts.host.toast(result.style, result.title)
+      if (scripts.runs[script.path] !== run) run.destroy()
+    }
+  }
+
+  // Inline scripts run again while the launcher is open, one at a time and never
+  // on the frame that opens it, so that typing doesn't wait for them.
+  Timer {
+    interval: 300
+    repeat: true
+    running: scripts.host.launcherHasKeyboard && source.commands.some(function(c) { return c.mode === "inline" })
+    onTriggered: {
+      var due = source.commands.filter(function(c) {
+        var last = scripts.runs[c.path], settings = scripts.host.settings.doc.commands["script:" + c.path]
+        return c.mode === "inline" && !(settings && settings.enabled === false) && (!last || (!last.running && Date.now() - last.startedAt >= c.refreshTime))
+      })[0]
+      if (due) scripts.start(due, [])
+    }
+  }
+
+  function viewSpec(view) {
+    return { layout: "output", run: scripts.runs[view.path], placeholder: ScriptCommands.status(scripts.runs[view.path]), empty: {} }
+  }
+  // One row that is never drawn, for the actions to be about.
+  function sections(request) { return [{ id: "output", title: "", rows: [{ id: "output:" + request.view.path, title: request.view.title }] }] }
+
+  function runFor(id) { return scripts.runs[id.slice("output:".length)] }
+  function actions(id) {
+    return [{ id: "copy-output", title: "Copy Output", shortcut: "↵", section: "primary", icon: "copy" },
+      scripts.runFor(id).running ? { id: "stop", title: "Stop Script", shortcut: "Ctrl S", section: "script", icon: "close" }
+        : { id: "run-again", title: "Run Again", shortcut: "Ctrl R", section: "script", icon: "run" }, scripts.editAction]
+  }
+  function confirmation(action, id) { return action === "run-again" ? scripts.question(scripts.runFor(id).script) : null }
+  function perform(action, id) {
+    var run = scripts.runFor(id)
+    if (action === "edit-script") return scripts.edit(run.script.path)
+    if (action === "stop") run.stop()
+    if (action === "run-again") scripts.start(run.script, run.args)
+    if (action !== "copy-output") return {}
+    if (!run.output) return { toast: { style: "failure", title: "No output to copy" } }
+    scripts.host.clipboard.copy(run.output)
+    return { toast: { style: "success", title: "Copied to Clipboard" } }
+  }
+
+  function edit(path) {
+    Util.execArgv(["omarchy-launch-editor", path])
+    return { close: true }
+  }
+
+  function create(title) {
+    creator.path = source.directory + "/" + ScriptCommands.fileName(title)
+    creator.title = title
+    creator.stdinEnabled = true
+    creator.running = true
+    return { close: true }
+  }
+  Process {
+    id: creator
+    property string path: ""
+    property string title: ""
+    // The path is the first line. -C: never over a script that is there.
+    command: ["bash", "-c", 'umask 077; set -C; IFS= read -r path; { cat && chmod u+x /dev/stdout; } >"$path"']
+    onStarted: { write(creator.path + "\n" + ScriptCommands.template(creator.title)); stdinEnabled = false }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) { scripts.host.toast("failure", "Could not create " + creator.path + ". Is it there already?"); return }
+      source.refresh()
+      scripts.edit(creator.path)
+    }
+  }
+}

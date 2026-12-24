@@ -1,0 +1,43 @@
+const test = require("node:test")
+const assert = require("node:assert/strict")
+const Schema = require("../core/Schema.js")
+const S = require("../core/Settings.js")
+const { currencyNames } = require("../core/Calculator.js")
+
+test("every key of config.json can be changed, and every choice it allows is offered", () => {
+  assert.deepEqual(S.SETTINGS.filter((s) => !s.general).map((s) => s.key).sort(), Object.keys(Schema.configDefaults).sort())
+  for (const [key, values] of Object.entries({ ...Schema.configChoices, ...Schema.generalChoices })) assert.deepEqual(S.find(key).values, values, key)
+  const defaults = { ...Schema.configDefaults, ...Schema.generalDefaults }
+  for (const s of S.SETTINGS) {
+    assert.notEqual(defaults[s.key], undefined, s.key)
+    if (s.values) assert.ok(s.values.includes(defaults[s.key]), s.key)
+    if (s.titles) assert.deepEqual(Object.keys(s.titles), s.values.map(String), s.key)
+  }
+})
+
+test("a choice marks the current value, even one set by hand", () => {
+  const checked = (value) => S.optionSections(S.find("popToRootTimeout"), value, {}, [])[0].rows.filter((r) => r.checked).map((r) => r.title)
+  assert.deepEqual([checked(90), checked(45)], [["After 90 Seconds"], ["After 45 Seconds"]])
+})
+
+test("your currency is any the calculator knows", () => {
+  S.addCurrencies(currencyNames())
+  const rows = S.optionSections(S.find("currency"), "INR", {}, [])[0].rows
+  assert.deepEqual([rows.length > 140, rows[0].title, rows.filter((r) => r.checked).map((r) => r.title)], [true, "Local Currency", ["Indian Rupee (INR)"]])
+  assert.deepEqual(["auto", "INR", "inr", "rupee", 1].map((value) => Schema.validConfigValue("currency", value)), [true, true, false, false, false])
+})
+
+test("typed values are checked and tidied", () => {
+  const typed = (key, value, text, old) => S.typed(S.find(key), value, text, old)
+  assert.equal(typed("workHoursPerDay", 8, " 7,5 "), 7.5)
+  for (const bad of ["", "x", "0", "25", "Infinity"]) assert.throws(() => typed("workHoursPerDay", 8, bad), /Type a number from 1 to 24/)
+  assert.deepEqual(typed("fileSearchScopes", ["~"], "~/Work/"), ["~", "~/Work"])
+  assert.deepEqual(typed("fileSearchScopes", ["~"], "/", "~"), ["/"])
+  assert.throws(() => typed("fileSearchScopes", ["~", "/srv"], "/srv/"), /already in the list/)
+  assert.deepEqual(typed("fileSearchIgnorePatterns", ["a", "b", "c"], "x", "b"), ["a", "x", "c"])
+  assert.deepEqual(typed("fileSearchIgnorePatterns", ["a", "b"], " ", "b"), ["a"])
+})
+
+test("only keeping copies for less time deletes some", () => {
+  assert.deepEqual([["P1M", "P1W"], ["unlimited", "P1Y"], ["P1W", "P1W"], ["P1W", "unlimited"]].map(([from, to]) => S.dropsCopies(from, to)), [true, true, false, false])
+})

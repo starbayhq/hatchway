@@ -1,0 +1,420 @@
+#!/bin/bash
+
+set -uo pipefail
+
+PLUGIN_ID="starbay.hatchway"
+IPC_TARGET="hatchway"
+
+self=$(readlink -f "${BASH_SOURCE[0]}")
+repo=$(cd "$(dirname "$self")/.." && pwd -P)
+plugins_dir="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
+plugin_link="$plugins_dir/$PLUGIN_ID"
+hypr_dir="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
+cli_link="$HOME/.local/bin/hatchway"
+
+# A marketplace install (`omarchy plugin add`) is this repo cloned straight into
+# the plugins dir. A development checkout lives elsewhere and is symlinked in.
+managed() { [[ $repo == "$(cd "$plugins_dir" 2>/dev/null && pwd -P)/$PLUGIN_ID" ]]; }
+
+installed_links() {
+  local link
+  for link in "$plugin_link" "$plugin_link".dev-*; do
+    [[ -L $link && $(readlink -f "$link") == "$repo" ]] && printf '%s\n' "$link"
+  done
+}
+
+current_link() { installed_links | tail -n1; }
+
+usage() {
+  cat <<USAGE
+Usage: hatchway <command> [args]
+
+Launcher
+  toggle                 Show or hide the launcher
+  show | hide            Show or hide it (show applications | commands for only those)
+  run <commandId>        Open a command directly
+  call <method> [json]   Call a backend method, e.g. hatchway call system.info
+
+Setup
+  install                Enable the plugin and link this CLI into ~/.local/bin
+                         (a development checkout is also linked into omarchy-shell)
+  uninstall              Disable and remove the plugin, offering to remove the hotkey
+  setup hyprland [--yes] Bind Ctrl+Alt+Space to the launcher in ~/.config/hypr/hatchway.lua
+                         (--print only shows what that file would hold)
+  doctor                 Check that the pieces are in place
+
+Development checkout
+  reload                 Make the shell reload the plugin after editing it
+  dev                    Reload the plugin on every save
+USAGE
+}
+
+die() { echo "hatchway: $*" >&2; exit 1; }
+
+ipc() { omarchy-shell "$IPC_TARGET" "$@"; }
+
+need_shell() {
+  command -v omarchy-shell >/dev/null || die "omarchy-shell not found; Hatchway runs inside the Omarchy shell"
+}
+
+# Lua global dispatchers expose a numeric argument, so use the binding's
+# description there. The user's shortcut can live outside hatchway.lua.
+has_launcher_binding() {
+  hyprctl -j binds 2>/dev/null | jq -e 'any(.[];
+    .submap == "" and (.arg == "hatchway:toggle" or
+      (.dispatcher == "HL.Dispatcher(global)" and .description == "Hatchway launcher"))
+  )' >/dev/null 2>&1
+}
+
+# Volume, brightness, media, screenshot, power and lid binds the "hatchway" submap
+# hides while the launcher is open. Prints nothing when there are none.
+hidden_hardware_keys() {
+  hyprctl -j binds 2>/dev/null | jq -r '
+    def chord: .modmask as $mask
+      | ([[64, "SUPER"], [4, "CTRL"], [8, "ALT"], [1, "SHIFT"]] | map(select($mask / .[0] % 2 >= 1)[1]))
+        + [.key | sub(".*\\+ *"; "")] | join(" + ");
+    map(select(.submap == "hatchway") | chord | ascii_downcase) as $kept
+    | select($kept != [])
+    | map(select(.submap == "" and (.submap_universal | tostring) != "true"
+        and ((.key | test("XF86|PRINT$|^switch:"; "i")) or (.description // "" | test("^screen ?(shot|recording)( with .*)?$"; "i"))) and (IN(chord | ascii_downcase; $kept[]) | not)))
+    | unique_by(chord) | sort_by(.modmask) | map(chord) | select(. != [])
+    | (.[:3] | join(", ")) + (if length > 3 then " and \(length - 3) more" else "" end)' 2>/dev/null
+}
+
+interactive() { [[ -t 0 && -t 1 ]]; }
+
+# confirm <prompt> <assume-yes>
+confirm() {
+  (( $2 )) && return 0
+  interactive || die "refusing to change your config without confirmation; pass --yes"
+  if command -v gum >/dev/null; then
+    gum confirm "$1"
+  else
+    local answer
+    read -r -p "$1 [y/N] " answer
+    [[ $answer == [yY]* ]]
+  fi
+}
+
+link_cli() {
+  mkdir -p "$HOME/.local/bin"
+  if [[ ! -e $cli_link || -L $cli_link ]]; then
+    ln -sfn "$self" "$cli_link"
+    echo "linked $cli_link"
+  else
+    echo "left $cli_link alone; it is not a symlink"
+  fi
+}
+
+cmd_install() {
+  need_shell
+  [[ -f $repo/manifest.json ]] || die "plugin manifest missing at $repo"
+
+  if ! managed && [[ -z $(current_link) ]]; then
+    mkdir -p "$plugins_dir"
+    if [[ -e $plugin_link && ! -L $plugin_link ]]; then
+      die "$plugin_link exists and is not a symlink; remove it with: omarchy plugin remove $PLUGIN_ID"
+    fi
+    ln -sfn "$repo" "$plugin_link"
+    echo "linked $plugin_link -> $repo"
+  fi
+  link_cli
+
+  omarchy-shell -q shell rescanPlugins
+  local out i
+  for i in $(seq 1 50); do
+    out=$(omarchy plugin enable "$PLUGIN_ID" 2>&1) && break
+    [[ $out == *"not ready"* || $out == *"could not find"* || $out == *"not known"* ]] || break
+    sleep 0.1
+  done
+  [[ -n $out ]] && echo "$out"
+
+  for i in $(seq 1 100); do
+    if [[ $(omarchy-shell "$IPC_TARGET" ping 2>/dev/null) == "ok" ]]; then
+      echo "Hatchway is running"
+      [[ -f $hypr_dir/hatchway.lua ]] || has_launcher_binding || echo "bind a hotkey with: hatchway setup hyprland"
+      return 0
+    fi
+    sleep 0.1
+  done
+  die "plugin did not answer; check the shell log with: qs log -n -p \"\$OMARCHY_PATH/shell\""
+}
+
+cmd_uninstall() {
+  need_shell
+  local assume_yes=0
+  [[ ${1:-} == --yes || ${1:-} == -y ]] && assume_yes=1
+
+  if [[ -L $cli_link && $(readlink -f "$cli_link") == "$self" ]]; then
+    rm "$cli_link" && echo "removed $cli_link"
+  fi
+  if [[ -f $hypr_dir/hatchway.lua ]]; then
+    if ! (( assume_yes )) && ! interactive; then
+      echo "kept the hotkey; remove $hypr_dir/hatchway.lua and require(\"hypr.hatchway\") yourself, or pass --yes"
+    elif confirm "Remove the hotkey ($hypr_dir/hatchway.lua and its require in hyprland.lua)?" "$assume_yes"; then
+      sed -i -E '/^\s*require\("hypr\.hatchway"\)\s*$/d' "$hypr_dir/hyprland.lua"
+      rm "$hypr_dir/hatchway.lua" && echo "removed $hypr_dir/hatchway.lua"
+      hyprctl reload >/dev/null 2>&1
+    fi
+  fi
+
+  if managed; then
+    local args=()
+    (( assume_yes )) && args=(--yes)
+    exec omarchy plugin remove "$PLUGIN_ID" "${args[@]}"
+  fi
+  omarchy plugin disable "$PLUGIN_ID" 2>/dev/null || true
+  local link
+  while IFS= read -r link; do
+    [[ -n $link ]] && rm "$link" && echo "removed $link"
+  done < <(installed_links)
+  omarchy-shell -q shell rescanPlugins
+}
+
+need_checkout() {
+  managed && die "$1 is for development checkouts; after an update, run: omarchy restart shell"
+  [[ -n $(current_link) ]] || die "plugin is not installed; run: hatchway install"
+}
+
+cmd_reload() {
+  need_shell
+  need_checkout reload
+  omarchy-shell shell listPlugins | jq -e --arg id "$PLUGIN_ID" 'any(.[]; .id == $id and .enabled)' >/dev/null ||
+    die "cannot reload a disabled or unavailable plugin; check hatchway doctor"
+
+  # Removing the active directory makes Omarchy tear down every panel and
+  # bar widget. A newly added directory only needs a rescan. The last path
+  # for this manifest id wins, so give Quickshell a fresh, later URL first.
+  local next="$plugin_link.dev-$(date +%s%N)" old loaded i
+  ln -sT "$repo" "$next" || die "cannot create $next"
+  omarchy-shell shell rescanPlugins >/dev/null || die "could not rescan plugins"
+  for ((i = 0; i < 50; i++)); do
+    if loaded=$(ipc pluginDirectory 2>/dev/null) && [[ $loaded == "${next##*/}" ]]; then
+      while IFS= read -r old; do
+        if [[ $old < $next ]]; then rm -- "$old" || return 1; fi
+      done < <(installed_links)
+      return 0
+    fi
+    sleep 0.1
+  done
+  # Keep the dev watcher alive so the next save can fix a QML load error.
+  echo "hatchway: new plugin did not answer. Kept earlier links. Check hatchway doctor and retry hatchway reload" >&2
+  return 1
+}
+
+cmd_dev() {
+  command -v inotifywait >/dev/null || die "inotifywait not found (inotify-tools)"
+  need_checkout dev
+  cmd_reload
+  echo "watching $repo; Ctrl+C to stop"
+  inotifywait -m -r -q -e close_write,create,delete,move --format '%w%f' \
+    --exclude '/(\.git|tests|docs)/' "$repo" |
+    while read -r path; do
+      echo "changed ${path#"$repo"/}"
+      cmd_reload
+    done
+}
+
+hyprland_config() {
+  cat <<'LUA'
+-- Written by `hatchway setup hyprland`. Safe to edit; rerunning setup keeps it.
+-- Ctrl+Alt+Space reaches the plugin's global shortcut directly, so no process
+-- starts per keypress. Omarchy's own menu stays on Super+Space.
+o.bind("CTRL + ALT + SPACE", "Hatchway launcher", hl.dsp.global("hatchway:toggle"), { submap_universal = true })
+-- While the launcher is open, the plugin puts Hyprland in this submap so Super+J/K
+-- (and every other Super key Hyprland would grab) reach Hatchway as arrow keys.
+-- Hatchway's own hotkeys are submap_universal so they still work there.
+hl.define_submap("hatchway", function()
+  -- A submap needs one bind to exist. This one leaves it, should it ever
+  -- outlive the launcher.
+  hl.bind("SUPER + ESCAPE", hl.dsp.submap("reset"))
+  -- The submap hides every other bind, the volume, brightness, media,
+  -- screenshot, power and lid keys included. Copy those from Omarchy's binding files and
+  -- your hypr/bindings.lua by running the files again, with an `hl` that only
+  -- notes such keys and a scratch `o`, so nothing else in them happens twice.
+  local real_hl, real_o, files, kept = hl, o, {}, {}
+  for name in pairs(package.loaded) do
+    if name:find("^default%.hypr%.bindings%.") then
+      table.insert(files, 1, name)
+    elseif name == "hypr.bindings" then
+      table.insert(files, name) -- last, so your own rebinds win
+    end
+  end
+  local function chord(keys) -- the same in whatever order the modifiers are
+    local parts = {}
+    for part in keys:upper():gsub("%s", ""):gmatch("[^+]+") do table.insert(parts, part) end
+    table.sort(parts)
+    return table.concat(parts, "+")
+  end
+  hl = setmetatable({
+    dsp = real_hl.dsp,
+    bind = function(keys, action, options)
+      local bind = { chord(keys), keys, action, options or {} }
+      function bind:set_enabled(on) self.gone = not on end
+      local key, does = bind[1], (bind[4].description or ""):lower():gsub(" with .*", ""):gsub(" ", "")
+      if key:find("XF86") or key:find("PRINT") or key:find("SWITCH:") or does == "screenshot" or does == "screenrecording" then
+        table.insert(kept, bind)
+      end
+      return bind
+    end,
+    unbind = function(keys)
+      for _, bind in ipairs(kept) do
+        bind.gone = bind.gone or bind[1] == chord(keys)
+      end
+    end,
+  }, { __index = function() return function() end end })
+  o = setmetatable({}, { __index = real_o })
+  for _, name in ipairs(files) do
+    local path = package.searchpath(name, package.path)
+    if path then pcall(dofile, path) end -- a broken file only loses its own keys
+  end
+  hl, o = real_hl, real_o
+  for _, bind in ipairs(kept) do
+    local options = bind[4]
+    if not bind.gone and not options.submap_universal then
+      options.description = nil -- the keybindings menu lists the original
+      pcall(hl.bind, bind[2], bind[3], options)
+    end
+  end
+end)
+-- Blur behind the launcher; it only shows under Omarchy's Glassy windows,
+-- where the card is see-through.
+hl.layer_rule({ match = { namespace = "^hatchway$" }, blur = true, ignore_alpha = 0.3 })
+LUA
+}
+
+cmd_setup_hyprland() {
+  [[ ${1:-} == --print ]] && { hyprland_config; return; }
+  local assume_yes=0
+  [[ ${1:-} == --yes || ${1:-} == -y ]] && assume_yes=1
+  local main="$hypr_dir/hyprland.lua" file="$hypr_dir/hatchway.lua"
+  [[ -f $main ]] || die "no $main; this setup targets Lua-configured Hyprland (hyprctl version: $(hyprctl version 2>/dev/null | head -1))"
+
+  local needs_require=1 plan=()
+  grep -qE '^\s*require\("hypr\.hatchway"\)' "$main" && needs_require=0
+  if [[ -f $file ]]; then
+    plan+=("keep your existing $file")
+  else
+    # Match either modifier order in Lua and legacy binds, without matching
+    # Alt+Space. Whole files at a time (-z), so block comments can be skipped.
+    local mods='(?:(?:CTRL|CONTROL)[\s+_]*ALT|ALT[\s+_]*(?:CTRL|CONTROL))' quote="[\"']"
+    local binding="(?:$quote\s*$mods\s*\+\s*SPACE\s*$quote|=\s*$mods\s*,\s*SPACE\b)"
+    local comment='(?:--\[(=*)\[(?s:.*?)\]\1\]|--[^\n]*|^\s*#[^\n]*)' unbind="unbind\s*\(?\s*$binding"
+    local conflicts dirs=("$hypr_dir") search=(grep -RziP --devices=skip --include='*.lua' --include='*.conf')
+    # The user's files load after Omarchy's, so their unbind frees a default.
+    "${search[@]}" -q "(?m)$comment(*SKIP)(*F)|$unbind" "$hypr_dir" 2>/dev/null ||
+      dirs+=("${OMARCHY_PATH:-/usr/share/omarchy}/default/hypr")
+    conflicts=$("${search[@]}" -o "(?m)(?:$comment|$unbind)(*SKIP)(*F)|$binding[^\n]*" "${dirs[@]}" 2>/dev/null | tr '\0' '\n')
+    if [[ -n $conflicts ]]; then
+      echo "Ctrl+Alt+Space is already bound:" >&2
+      echo "$conflicts" >&2
+      die "unbind it first, or write $file yourself with another key"
+    fi
+    plan+=("write $file, binding Ctrl+Alt+Space to hatchway:toggle")
+  fi
+  if (( needs_require )); then
+    plan+=("append require(\"hypr.hatchway\") to $main")
+  fi
+  plan+=("reload Hyprland")
+
+  echo "hatchway setup hyprland will:"
+  printf '  - %s\n' "${plan[@]}"
+  confirm "Make these changes?" "$assume_yes" || die "nothing changed"
+
+  if [[ ! -f $file ]]; then
+    hyprland_config >"$file"
+    echo "wrote $file"
+  fi
+
+  if (( needs_require )); then
+    printf '\nrequire("hypr.hatchway")\n' >>"$main"
+    echo "added require(\"hypr.hatchway\") to $main"
+  fi
+  hyprctl reload >/dev/null && echo "reloaded Hyprland"
+}
+
+# QML errors the shell logged for the plugin dir as it's loaded now: everything
+# after the last "reloading: <name>" line. A missing import (ReferenceError)
+# leaves the window mapped but blank while IPC still answers, so the other
+# checks pass.
+plugin_errors() {
+  local dir=$1
+  qs log -p "${OMARCHY_PATH:-/usr/share/omarchy}/shell" 2>/dev/null \
+    | sed 's/\x1b\[[0-9;]*m//g' \
+    | awk -v dir="$dir/" -v reload="reloading: ${dir##*/}" '
+        substr($0, length($0) - length(reload) + 1) == reload { n = 0; delete seen; next }
+        index($0, dir) && /(Reference|Type|Syntax|Range)Error|unavailable|is not a type|is not defined|Cannot assign|Unable to assign/ {
+          if (!($0 in seen)) { seen[$0] = 1; errs[n++] = $0 }
+        }
+        END { for (i = 0; i < n; i++) print errs[i] }'
+}
+
+cmd_doctor() {
+  local bad=0
+  check() {
+    local label=$1; shift
+    if "$@" >/dev/null 2>&1; then printf '  ok    %s\n' "$label"; else printf '  FAIL  %s\n' "$label"; bad=1; fi
+  }
+  echo "hatchway doctor"
+  check "omarchy-shell is installed" command -v omarchy-shell
+  check "omarchy-shell is running" omarchy-shell shell ping
+  check "socat is installed (fast shell IPC)" command -v socat
+  check "Hyprland socket is reachable" hyprctl version
+  if managed; then
+    printf '  ok    plugin is installed in %s\n' "$repo"
+  else
+    check "plugin is linked into $plugins_dir" test -n "$(current_link)"
+  fi
+  check "plugin is enabled" bash -c "omarchy plugin list --json 2>/dev/null | jq -e --arg id '$PLUGIN_ID' 'any(.[]; .id == \$id and .enabled)'"
+  check "plugin answers IPC" bash -c "[[ \$(omarchy-shell $IPC_TARGET ping) == ok ]]"
+  check "backend answers" bash -c "omarchy-shell $IPC_TARGET call system.info null | grep -q '\"ok\":true'"
+  local loaded errors
+  if managed; then loaded="$plugins_dir/$PLUGIN_ID"; else loaded=$(current_link); fi
+  if ! command -v qs >/dev/null; then
+    printf '  info  qs is not installed; skipped the shell log check\n'
+  elif [[ -n $loaded ]]; then
+    errors=$(plugin_errors "$loaded")
+    if [[ -n $errors ]]; then
+      printf '  FAIL  the shell logged QML errors for the plugin:\n'
+      printf '%s\n' "$errors" | head -n 5 | sed 's/^ *[A-Z]* *[a-z.]*: /          /'
+      printf '        fix them, then run: hatchway reload\n'
+      bad=1
+    else
+      printf '  ok    no QML errors in the shell log\n'
+    fi
+  fi
+  if [[ -f $hypr_dir/hatchway.lua ]]; then
+    printf '  ok    hotkey file %s\n' "$hypr_dir/hatchway.lua"
+  elif has_launcher_binding; then
+    printf '  ok    Hyprland has a Hatchway launcher binding\n'
+  else
+    printf '  info  no launcher binding detected. To add one, run hatchway setup hyprland\n'
+  fi
+  local hidden
+  hidden=$(hidden_hardware_keys)
+  if [[ -n $hidden ]]; then
+    printf '  info  these keys do nothing while Hatchway is open: %s\n' "$hidden"
+    printf '        replace the "hatchway" submap in your Hyprland config with the one from: hatchway setup hyprland --print\n'
+  fi
+  return $bad
+}
+
+case "${1:-}" in
+  toggle|show|hide) need_shell; if [[ $* == "show "@(applications|commands) ]]; then ipc showOnly "$2"; else ipc "$1"; fi >/dev/null ;;
+  run) need_shell; [[ -n ${2:-} ]] || die "usage: hatchway run <commandId>"; ipc run "$2" ;;
+  call) need_shell; [[ -n ${2:-} ]] || die "usage: hatchway call <method> [json]"; ipc call "$2" "${3:-}" ;;
+  ping) need_shell; ipc ping ;;
+  install) cmd_install ;;
+  uninstall) cmd_uninstall "${2:-}" ;;
+  reload) cmd_reload ;;
+  dev) cmd_dev ;;
+  setup)
+    case "${2:-}" in
+      hyprland) cmd_setup_hyprland "${3:-}" ;;
+      *) die "usage: hatchway setup hyprland [--yes | --print]" ;;
+    esac
+    ;;
+  doctor) cmd_doctor ;;
+  -h|--help|help|"") usage ;;
+  *) usage >&2; exit 1 ;;
+esac

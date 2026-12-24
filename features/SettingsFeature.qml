@@ -1,0 +1,207 @@
+import QtQuick
+import Quickshell.Wayland
+import qs.Commons
+import "../core/Matcher.js" as Matcher
+import "../core/Ranker.js" as Ranker
+import "../core/RootSearch.js" as RootSearch
+import "../core/Schema.js" as Schema
+import "../core/Settings.js" as Settings
+import "../core/Web.js" as Web
+
+// Hatchway Settings (Ctrl+,): everything config.json and settings.json hold,
+// and the commands you disabled or gave an alias.
+Feature {
+  id: settings
+
+  required property var currencyNames
+  onCurrencyNamesChanged: Settings.addCurrencies(settings.currencyNames)
+
+  kinds: ["settings", "setting", "setting-text"]
+  prefixes: ["setting:", "setting-option:", "setting-add:", "setting-enable:", "setting-alias:", "setting-file"]
+  candidates: [RootSearch.command({
+    id: "builtin:settings", title: "Hatchway Settings", glyph: "\uf013", viewTitle: "Hatchway Settings",   // nf-fa-cog
+    keywords: ["settings", "preferences", "options", "configure", "config", "disabled commands", "aliases"]
+  })]
+
+  function viewSpec(view) {
+    if (view.kind === "setting-text") return {
+      layout: "prompt", placeholder: "Type it, then press ↵", submitTitle: "Save",
+      empty: { glyph: "\uf013", title: view.title, message: Settings.find(view.key).hint || Settings.find(view.key).about + "." }
+    }
+    var one = view.kind === "setting"
+    return {
+      layout: "list", placeholder: one ? view.title + "…" : "Search settings…", iconless: one, startOnChecked: one,
+      empty: { glyph: "\uf013", title: "Nothing to Choose", noMatchTitle: "No Matches", noMatchMessage: one ? "Nothing here has that name." : "No setting has that name." }
+    }
+  }
+
+  // ------------------------------------------------------------ the values
+
+  readonly property var store: settings.host.settings
+  readonly property var general: settings.store.loaded ? settings.store.doc.general : ({})
+  readonly property var config: settings.host.config
+  onConfigChanged: settings.kinds.forEach((kind) => settings.host.rowsChanged(kind))
+
+  function valueOf(setting) { return setting.general ? settings.general[setting.key] : settings.config[setting.key] }
+  function defaultOf(setting) { return setting.general ? Schema.generalDefaults[setting.key] : Schema.configDefaults[setting.key] }
+  function save(setting, value) {
+    if (setting.general) settings.updateGeneral({ [setting.key]: value })
+    else settings.host.saveConfig(setting.key, value)
+  }
+
+  function updateGeneral(patch) {
+    for (var key in patch) {
+      var type = typeof Schema.generalDefaults[key], choices = Schema.generalChoices[key]
+      if (type === "undefined") throw new Error("Unknown general setting " + key)
+      if (typeof patch[key] !== type) throw new Error("Setting " + key + " must be a " + type)
+      if (choices && !choices.includes(patch[key])) throw new Error("Setting " + key + " must be one of " + choices.join(", "))
+    }
+    settings.store.update(function(doc) { Object.assign(doc.general, patch) })
+    return settings.general
+  }
+
+  // What a value of a list is called, and what could go in it.
+  function nameOf(setting, value) {
+    if (setting.key === "webSearches") return Web.ENGINES[value]?.title || value
+    return setting.key === "clipboardDisabledApplications" ? settings.host.appFor(value).name : value
+  }
+  function offersFor(setting) {
+    if (setting.key === "webSearches") return Object.keys(Web.ENGINES)
+    if (setting.key !== "clipboardDisabledApplications") return []
+    return [...new Set(ToplevelManager.toplevels.values.map((t) => t.appId))].filter(Boolean)
+  }
+
+  // ------------------------------------------------------------------ rows
+
+  function sections(request) {
+    var out = settings.sectionsFor(request.view), query = request.query.trim()
+    if (!query) return out
+    var all = [].concat(...out.map((s) => s.rows))
+    var rows = Ranker.rank(all, query, { hits: Matcher.hits(all, query) })
+    return rows.length ? [{ id: "results", title: "", rows: rows }] : []
+  }
+
+  function sectionsFor(view) {
+    if (view.kind === "setting") {
+      var setting = Settings.find(view.key)
+      return Settings.optionSections(setting, settings.valueOf(setting), settings.nameOf, settings.offersFor(setting))
+    }
+    var out = Settings.sections(Object.assign({}, settings.config, settings.general), settings.nameOf)
+    var commands = settings.store.loaded ? settings.store.doc.commands : {}, ids = Object.keys(commands)
+    var off = settings.commandRows("setting-enable:", ids.filter((id) => commands[id].enabled === false), () => ({ typeLabel: "Off" }))
+    var aliased = settings.commandRows("setting-alias:", ids.filter((id) => commands[id].alias), (id) => ({ alias: commands[id].alias }))
+    var advanced = out.pop()
+    advanced.rows.push({ id: "setting-file", title: "Open Config File", subtitle: settings.host.paths.configFile.replace(settings.host.paths.home, "~"), glyph: "\uf0ad", keywords: ["config.json", "edit"] })
+    if (off.length) out.push({ id: "settings-disabled", title: "Disabled Commands", rows: off })
+    if (aliased.length) out.push({ id: "settings-aliases", title: "Aliases", rows: aliased })
+    return out.concat([advanced])
+  }
+
+  function commandRows(prefix, ids, extra) {
+    return ids.map((id) => {
+      var c = settings.host.root.byId[id] || { title: id, subtitle: "Not installed", glyph: "\uf059" }   // nf-fa-question_circle
+      return Object.assign({ id: prefix + id, title: c.title, subtitle: c.subtitle, glyph: c.glyph, glyphFont: c.glyphFont, iconName: c.iconName, keywords: c.keywords }, extra(id))
+    }).sort((a, b) => a.title.localeCompare(b.title))
+  }
+
+  // --------------------------------------------------------------- actions
+
+  // {setting, option, command}: whichever parts the row's id names.
+  function parse(id) {
+    var m = id.match(/^setting(-option|-add|-enable|-alias|-file)?:?(.*)$/)
+    var kind = m[1] || "", rest = m[2]
+    if (kind === "-enable" || kind === "-alias") return { kind: kind, command: rest }
+    if (kind === "-file") return { kind: kind }
+    if (kind !== "-option") return { kind: kind, setting: Settings.find(rest) }
+    var colon = rest.indexOf(":"), setting = Settings.find(rest.slice(0, colon)), text = rest.slice(colon + 1)
+    return { kind: kind, setting: setting, option: setting.unit ? Number(text) : text }
+  }
+
+  function actions(id) {
+    var row = settings.parse(id)
+    switch (row.kind) {
+      case "": return Settings.actionsFor(row.setting, settings.valueOf(row.setting), settings.defaultOf(row.setting))
+      case "-option": return Settings.optionActions(row.setting, settings.valueOf(row.setting), row.option)
+      case "-add": return [{ id: "open", title: "Add " + row.setting.noun, shortcut: "↵", section: "primary", icon: "edit" }]
+      case "-enable": return [{ id: "open", title: "Enable Command", shortcut: "↵", section: "primary", icon: "enable" }]
+      case "-alias": return [{ id: "open", title: "Change Alias", shortcut: "↵", section: "primary", icon: "alias" },
+        { id: "remove", title: "Remove Alias", shortcut: "Ctrl D", section: "delete", icon: "aliasRemove" }]
+    }
+    return [{ id: "open", title: "Open Config File", shortcut: "↵", section: "primary", icon: "open" }]
+  }
+
+  function about(id) {
+    var row = settings.parse(id), s = row.setting
+    if (!s || row.kind) return []
+    return [{ label: "Title", value: s.title }, { label: "What It Does", value: s.about },
+      { label: "Value", value: [].concat(settings.valueOf(s)).join(", ") }, { label: "Default", value: [].concat(settings.defaultOf(s)).join(", ") },
+      { label: "Name", value: s.key + (s.general ? "" : " in config.json") }].filter((r) => r.value !== "")
+  }
+
+  function confirmation(action, id) {
+    var row = settings.parse(id)
+    if (row.setting?.key !== "clipboardHistoryDuration") return null
+    var value = settings.valueOf(row.setting), next = row.kind === "-option" ? row.option : action === "reset" ? settings.defaultOf(row.setting) : value
+    if (!Settings.dropsCopies(value, next)) return null
+    return { title: "Delete Older Copies?", message: "Copies older than " + Settings.valueTitle(row.setting, next).toLowerCase() + " are deleted. Pinned ones stay.", primary: "Delete", destructive: true }
+  }
+
+  function perform(action, id) {
+    var row = settings.parse(id), root = settings.host.root, setting = row.setting
+    if (row.kind === "-file" || action === "open-config") {
+      Util.execArgv(["omarchy-launch-editor", settings.host.paths.configFile])
+      return { close: true }
+    }
+    if (row.kind === "-enable") {
+      root.updateCommand(row.command, function(s) { delete s.enabled })
+      return { toast: { style: "success", title: (root.byId[row.command] || { title: row.command }).title + " enabled" } }
+    }
+    if (row.kind === "-alias" && action !== "remove") return root.perform("set-alias", row.command, {})
+    // Also of a command that is gone.
+    if (row.kind === "-alias") {
+      root.setAlias(row.command, "")
+      return { toast: { style: "success", title: "Alias removed" } }
+    }
+    var value = settings.valueOf(setting)
+    if (row.kind === "-add") return settings.ask(setting, "Add " + setting.noun)
+    if (row.kind === "-option") return settings.choose(action, setting, value, row.option)
+    if (action === "reset" || setting.type === "toggle") {
+      settings.save(setting, action === "reset" ? settings.defaultOf(setting) : !value)
+      return {}
+    }
+    if (setting.type === "number") return settings.ask(setting, setting.title, value)
+    return { push: { kind: "setting", title: setting.title, key: setting.key } }
+  }
+
+  function ask(setting, title, old) {
+    return { push: { kind: "setting-text", title: title, key: setting.key, old: old, value: old === undefined ? "" : String(old) } }
+  }
+
+  function choose(action, setting, value, option) {
+    if (setting.type === "choice") {
+      settings.save(setting, option)
+      return { pop: true }
+    }
+    var inList = value.includes(option)
+    if (action === "open" && inList && setting.type === "list") return settings.ask(setting, "Edit " + setting.noun, option)
+    var rest = Settings.without(value, option)
+    settings.save(setting, action === "first" ? [option].concat(rest) : inList ? rest : value.concat([option]))
+    if (action !== "remove") return {}
+    return { toast: { style: "success", title: "Removed from the list", actions: [
+      { id: "undo", title: "Undo", done: "Back in the list", run: () => settings.save(setting, value) }
+    ] } }
+  }
+
+  function submit(view, text) {
+    var setting = Settings.find(view.key)
+    settings.save(setting, Settings.typed(setting, settings.valueOf(setting), text, setting.type === "list" ? view.old : undefined))
+    return { pop: true }
+  }
+
+  Component.onCompleted: {
+    settings.host.register("settings", {
+      getGeneralSettings: () => settings.store.doc.general,
+      updateGeneralSettings: settings.updateGeneral
+    })
+  }
+}

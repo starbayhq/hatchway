@@ -1,0 +1,14 @@
+AppsFeature 1.0 AppsFeature.qml
+CalculatorFeature 1.0 CalculatorFeature.qml
+ClipboardFeature 1.0 ClipboardFeature.qml
+EmojiFeature 1.0 EmojiFeature.qml
+Feature 1.0 Feature.qml
+FilesFeature 1.0 FilesFeature.qml
+MenuFeature 1.0 MenuFeature.qml
+RootFeature 1.0 RootFeature.qml
+ScriptsFeature 1.0 ScriptsFeature.qml
+SettingsFeature 1.0 SettingsFeature.qml
+SnippetsFeature 1.0 SnippetsFeature.qml
+ThemesFeature 1.0 ThemesFeature.qml
+WebFeature 1.0 WebFeature.qml
+WindowsFeature 1.0 WindowsFeature.qml

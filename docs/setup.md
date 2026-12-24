@@ -1,0 +1,41 @@
+# Setup
+
+You need Omarchy 4 (Hyprland 0.56 or later). Everything else Hatchway uses comes with it.
+
+```sh
+omarchy plugin add https://github.com/starbayhq/hatchway --enable     # get it and turn it on
+~/.config/omarchy/plugins/starbay.hatchway/bin/hatchway install       # put the hatchway command into ~/.local/bin
+hatchway setup hyprland                                               # bind Ctrl+Alt+Space
+hatchway doctor                                                       # check that everything is in place
+```
+
+Press **Ctrl+Alt+Space**. Omarchy keeps Super+Space for its own menu.
+
+`hatchway setup hyprland` says what it will change and asks first. It writes `~/.config/hypr/hatchway.lua` and
+adds one `require("hypr.hatchway")` line to `~/.config/hypr/hyprland.lua`. To use another key, edit
+`hatchway.lua`; setup never overwrites it. `hatchway setup hyprland --print` shows the file without changing
+anything, in case you would rather copy the parts you want.
+
+## Update
+
+```sh
+omarchy plugin update starbay.hatchway
+omarchy restart shell
+```
+
+Until the restart the old version keeps running. If you update all plugins at once, a notification reminds you, and a
+click on it restarts the shell.
+
+## Remove
+
+```sh
+hatchway uninstall      # removes the plugin and the command, and asks to remove hatchway.lua
+```
+
+Remove any [hotkeys](keyboard.md#keys-of-your-own) you added yourself. Your data stays until you delete `~/.config/hatchway`,
+`~/.local/share/hatchway` and `~/.cache/hatchway`.
+
+## From a checkout
+
+To work on Hatchway, clone the repository anywhere and run `bin/hatchway install` in it. That links the checkout into
+Omarchy's shell, so keep it in place. `hatchway reload` picks up your edits. [More for developers](../AGENTS.md)

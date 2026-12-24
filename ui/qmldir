@@ -1,0 +1,17 @@
+ActionPanel 1.0 ActionPanel.qml
+Alert 1.0 Alert.qml
+DetailPane 1.0 DetailPane.qml
+EmptyState 1.0 EmptyState.qml
+Footer 1.0 Footer.qml
+Header 1.0 Header.qml
+HintButton 1.0 HintButton.qml
+InfoPanel 1.0 InfoPanel.qml
+KeyHint 1.0 KeyHint.qml
+Label 1.0 Label.qml
+LauncherWindow 1.0 LauncherWindow.qml
+LineInput 1.0 LineInput.qml
+Logo 1.0 Logo.qml
+singleton Look 1.0 Look.qml
+OutputView 1.0 OutputView.qml
+ResultRow 1.0 ResultRow.qml
+Session 1.0 Session.qml

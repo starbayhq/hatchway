@@ -1,0 +1,109 @@
+#!/bin/bash
+# What every feature owes the interface (features/Feature.qml): each view words
+# its own empty state, each row's actions can be drawn, pressed and explained.
+# Then Omarchy's menu, a screenshot taken from it, which must not have the
+# launcher in it, and a theme with a light selection on a dark menu.
+. "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
+
+before_launch() {
+  local config=$HEADLESS_DIR/home/.config/hatchway theme=$HEADLESS_DIR/home/.local/state/omarchy/current/theme
+  mkdir -p "$config/script-commands"
+  printf '#!/bin/bash\n# @raycast.schemaVersion 1\n# @raycast.title Hello\n# @raycast.mode compact\necho hi\n' >"$config/script-commands/hello.sh"
+  chmod +x "$config/script-commands/hello.sh"
+  printf '[menu]\nbackground = "#0b2529"\nbackground-alpha = 0.92\ntext = "#e2f2ea"\nselected-background = "#d9e8df"\nselected-background-alpha = 0.94\nselected-text = "#06171a"\n' >"$theme/shell.toml"
+  # The screenshot command takes one, of what is on the screen when it starts.
+  printf '#!/bin/bash\ngrim -g "240,60 800x680" "$HEADLESS_DIR/capture.part" && mv "$HEADLESS_DIR/capture.part" "$HEADLESS_DIR/capture.png"\n' >"$HEADLESS_DIR/fakebin/omarchy-capture-screenshot"
+}
+start_session 1280x800 1
+
+echo "views"
+echo "copied text" | set_clipboard
+WAIT_TIMEOUT=3000 wait_for .ready true
+call calculator.calculate '{"query": "2+2"}' >/dev/null
+for view in root switch-windows search-files clipboard-history emoji-picker switch-theme calculator-history; do
+  if [[ $view == root ]]; then open_launcher; else run_command "builtin:$view"; settle; fi
+  spec=$(window_get spec | jq -c .spec)
+  problems=$(jq -r '
+    def words: type == "string" and length > 0;
+    [ (if (.layout | IN("list", "split", "grid")) then empty else "layout" end),
+      (if (.placeholder | words) then empty else "placeholder" end),
+      ("title", "message", "noMatchTitle", "noMatchMessage" | . as $k | $k),
+      (if .filters then "showAll", "filterMessage", "filterNoMatchMessage" else empty end) ] as $keys
+    | . as $spec | [$keys[] | select(($spec.empty[.] // "") | words | not)] | join(" ")' <<<"$spec")
+  [[ -z $problems ]] && pass "$view says what it is and what an empty list means" || bad "$view lacks: $problems"
+  key Escape
+  wait_for .opened false
+done
+
+echo "rows"
+# What an action may wear, and the shortcuts that already mean something else.
+known=$(node -p 'const core = process.argv[1], K = require(core + "/Keymap.js")
+  JSON.stringify({ icons: Object.keys(require(core + "/Icons.js").GLYPHS), taken: [...K.EDITING, ...K.PASTE, ...Object.keys({ ...K.GLOBAL, ...K.LIST }),
+    "Ctrl B", "Ctrl F", "Ctrl H", "Ctrl J", "Ctrl K", "Ctrl L", "Ctrl N", "Alt K"] })' "${HEADLESS_SOURCE:-$headless_repo}/core")
+open_launcher
+type_text "2+2"
+settle
+ids=$({
+  call rootSearch.search '{"query": ""}'
+  call rootSearch.search '{"query": "example.com"}'
+  for query in "e" "hello" "2+2"; do call rootSearch.search "$(jq -cn --arg query "$query" '{query: $query}')"; done
+  for kind in clipboard emoji theme calculator-history; do call rootSearch.search "$(jq -cn --arg kind "$kind" '{view: {kind: $kind}}')" | jq -c '.data |= map(.rows |= .[:3])'; done
+} | jq -r '.data[].rows[].id' | sort -u)
+count=0
+while IFS= read -r id; do
+  ((++count))
+  request=$(jq -cn --arg id "$id" '{id: $id, query: "2+2"}')
+  actions=$(call rootSearch.getActions "$request")
+  wrong=$(jq -r --argjson known "$known" 'if .ok | not then .error elif .data == [] then "no actions" elif .data[0].shortcut != "↵" then "Enter is not first"
+    elif ([.data[].shortcut | select(. != "" and . != null)] | length != (unique | length)) then "one shortcut twice"
+    elif any(.data[]; (.id and .title and .icon and .section) | not) then "an unfinished action"
+    else .data[] | (.icon | select(IN($known.icons[]) | not) | "no icon \(.)"), (.shortcut // "" | select(IN($known.taken[])) | "\(.) is taken") end' <<<"$actions")
+  about=$(call rootSearch.getItemInfo "$request" | jq -r 'if .ok and (.data | length > 0) and all(.data[]; .label and .value) then empty else "About: " + (.error // "empty") end')
+  [[ -z $wrong$about ]] || bad "$id: $wrong $about"
+done <<<"$ids"
+((count > 30)) && pass "$count rows have actions and an About panel" || bad "only $count rows"
+key ctrl+u
+
+echo "Omarchy's menu"
+type_text "future"
+settle
+key Return
+check_output "a submenu Hatchway can't fill opens in Omarchy's own" 'shell summon omarchy.menu {"menu":"setup.future"}' \
+  bash -c 'jq -r "select(.command == \"omarchy-shell\") | .args | join(\" \")" "$HEADLESS_DIR/calls.log"'
+open_launcher
+type_text "hidden here"
+settle
+check "a row whose condition fails is left out" 'any(.rows[]; .itemId == "omarchy:setup.hidden")' false
+key ctrl+u
+
+echo "themes"
+printf '/p/tokyo-night.png\t/t/a.jpg\n/p/last-horizon.mp4\t/t/b.jpg\n/p/catppuccin-latte.png\t/t/c.jpg\n' | stub_output omarchy-theme-switcher
+detail_image() { window_get detail | jq -r .detail.image; }
+open_view builtin:switch-theme
+check "Switch Theme lists Omarchy's, on the current one" '[.selected.title, .selected.typeLabel, ([.rows[].title] | join("|"))] | join(",")' "Tokyo Night,Current,Catppuccin Latte|Last Horizon|Tokyo Night"
+type_text "horizon"
+check_output "a video shows its first frame" /t/b.jpg detail_image
+key Return
+check_output "Enter applies one" last-horizon bash -c 'jq -r "select(.command == \"omarchy-theme-set\") | .args[0]" "$HEADLESS_DIR/calls.log"'
+
+echo "a screenshot from the menu"
+close_launcher
+# Where the launcher would be: the caret beside it blinks.
+grim -g "240,60 800x680" "$HEADLESS_DIR/without.png"
+open_launcher
+key ctrl+u shift+Escape
+type_text "screenshot"
+check "is found" .selected.title Screenshot
+key Return
+for _ in {1..150}; do [[ -f $HEADLESS_DIR/capture.png ]] && break; sleep 0.02; done
+cmp -s "$HEADLESS_DIR/without.png" "$HEADLESS_DIR/capture.png" && pass "doesn't have the launcher in it" || bad "shows more than the screen without the launcher"
+
+echo "a light selection on a dark menu"
+open_launcher
+green() { window_get look | jq -r ".look.$1.g * 255 | round"; }
+[[ $(green selectedForeground) == 23 ]] && pass "gets the theme's dark text" || bad "selected text is $(window_get look)"
+(($(green accent) > 100)) && pass "and marks off it stay light" || bad "accent is $(window_get look)"
+type_text "fi"
+shot light-selection
+
+exit $headless_fail

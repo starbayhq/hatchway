@@ -1,0 +1,151 @@
+#!/bin/bash
+# Keys, clicks and answers that cross while a file search is still running. Each
+# does what it would have done had the user waited, or nothing.
+. "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
+
+# fd and rg wait while $HEADLESS_DIR/hold-<name> exists, fd also after its work.
+before_launch() {
+  local name home=$HEADLESS_DIR/home
+  mkdir -p "$home/Documents"
+  touch "$home/Documents/"{readme.md,report.txt,taxes.pdf}
+  touch -d "2 days ago" "$home/Documents/report-old.txt"
+  for name in fd rg; do
+    printf '#!/bin/bash\nwhile [[ -e $HEADLESS_DIR/hold-%s ]]; do sleep 0.01; done\nexec /usr/bin/%s "$@"\n' "$name" "$name" >"$HEADLESS_DIR/fakebin/$name"
+    chmod +x "$HEADLESS_DIR/fakebin/$name"
+  done
+  sed -i 's|^exec \(.*\)|\1\nwhile [[ -e $HEADLESS_DIR/hold-end ]]; do sleep 0.01; done|' "$HEADLESS_DIR/fakebin/fd"
+}
+start_session 1280x800 1
+hold() { touch "$HEADLESS_DIR/hold-$1"; }
+release() { rm -f "$HEADLESS_DIR/hold-$1"; }
+names='[.rows[] | select(.rowKind == "item") | .title] | join("|")'
+opened() { jq -r 'select(.command == "xdg-open") | .args[0] | split("/")[-1]' "$HEADLESS_DIR/calls.log" | xargs; }
+# The view with "report" searched for, and the next search held back.
+fresh() {
+  release rg
+  open_view builtin:search-files
+  key ctrl+a
+  type_text "report"
+  check "searched" "$names" "report.txt|report-old.txt"
+  settle
+  forget_calls
+  hold rg
+}
+nothing() { sleep 0.2; check "$1" .opened true; check_output "and opens nothing" "" opened; }
+
+echo "Enter before the answer"
+fresh
+key ctrl+a
+type_text "readme"
+key Return
+sleep 0.1
+check "waits for it" '[.opened, .searchPending] | join(",")' true,true
+release rg
+check_output "and opens the new result" readme.md opened
+check "once" .opened false
+fresh
+key ctrl+a
+type_text "taxes"
+key Return Return
+release rg
+check_output "a second Enter opens nothing more" taxes.pdf opened
+sleep 0.2
+check_output "really" taxes.pdf opened
+
+echo "a new file while the list is old"
+touch "$HEADLESS_DIR/home/Documents/plan-old.txt"
+open_view builtin:search-files
+key ctrl+a
+type_text "plan"
+check "the old one is found" "$names" plan-old.txt
+key Escape Escape
+wait_for .opened false
+touch "$HEADLESS_DIR/home/Documents/plan.txt"
+hold fd
+forget_calls
+open_view builtin:search-files
+type_text "plan"
+key Return
+sleep 0.2
+check_output "Enter waits for the new list" "" opened
+release fd
+check_output "and opens the better match" plan.txt opened
+key Escape Escape
+wait_for .opened false
+touch "$HEADLESS_DIR/home/Documents/notes-old.txt"
+hold end
+open_view builtin:search-files
+sleep 0.2
+key Escape Escape
+wait_for .opened false
+touch "$HEADLESS_DIR/home/Documents/notes.txt"
+forget_calls
+open_view builtin:search-files
+key ctrl+a
+type_text "notes"
+key Return
+release end
+check_output "also when the old list was still being made" notes.txt opened
+hold fd
+hold rg
+forget_calls
+open_view builtin:search-files
+key ctrl+a
+type_text "report"
+key Down Return
+release fd
+sleep 0.2
+release rg
+check_output "keys wait in order, also when the list of files changes meanwhile" report-old.txt opened
+
+echo "taking Enter back"
+for change in "typing: type_text s" "Esc: key Escape" "a click: click $(center .queryInput)"; do
+  fresh
+  key ctrl+a
+  type_text "taxe"
+  key Return
+  ${change#*: }
+  release rg
+  nothing "${change%%: *} keeps the launcher open"
+done
+
+fresh
+key ctrl+a
+type_text "taxe"
+key Return
+input "$(move $(center .queryInput))" press
+release rg
+nothing "holding a mouse button keeps the launcher open"
+input release
+
+echo "a late answer"
+fresh
+key ctrl+a
+type_text "taxes"
+sleep 0.1
+key ctrl+a
+type_text "readme"
+release rg
+check "never replaces a newer one" '[.searchPending, .query] | join(",")' false,readme
+check "which stays" "$names" readme.md
+
+echo "clicks"
+fresh
+button=$(items primaryButton | jq -r '[.[] | select(.visible)][0] | "\(.x + .width / 2 | round) \(.y + .height / 2 | round)"')
+row=$(center '.rows[] | select(.title == "report.txt") | .rect')
+key ctrl+a
+type_text "taxes"
+click $button
+check_output "the button opens the file it was about" report.txt opened
+for at in "$button" "$row"; do
+  fresh
+  key ctrl+a
+  type_text "taxes"
+  input "$(move $at)" press
+  release rg
+  check "what is under the pointer changes" "$names" taxes.pdf
+  input release
+  nothing "letting go keeps the launcher open"
+done
+
+exit $headless_fail
