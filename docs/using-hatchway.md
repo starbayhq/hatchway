@@ -37,7 +37,7 @@ The answer shows above the results. `↵` copies it.
 | Percentages | `$30 + 20%`, `500 + 18% gst`, `20% off 50`, `50 as a % of 200` |
 | Units | `5 ft to cm`, `5'11" to cm`, `500 mb in gb`, `60 mph * 2 h`, `16px to rem` |
 | About 150 currencies, by code or name | `100 usd in eur`, `50 shekels to dirhams`, `$2.5m in inr`, `5 lakh inr in usd`, or only `100 usd` for your own currency |
-| Dates | `3 days from now`, `days until christmas` |
+| Dates | `3 days from now`, `days until christmas`, `hours until 6am`, `days between 25 dec and 5 jan` |
 | Time zones | `time in tokyo`, `3pm london to nyc` |
 | Number bases | `255 to hex` |
 | Work time | `40 hours in work days` (a work week is 5 days) |

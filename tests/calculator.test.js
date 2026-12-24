@@ -120,6 +120,11 @@ test("dates and durations", () => {
     "next friday + 1 day": "Saturday, 24 October 2026", "dec 25,2026 + 1 day": "Saturday, 26 December 2026", "today + 1e17 s": null,
     "days until christmas": "67 days", "christmas - today": "67 days"     // whole days across the DST switch
   })
+  // What comes round again is the next one, or the last one after "since".
+  check({
+    "days until 5 jan": "78 days", "days since 25 dec": "298 days", "days since friday": "3 days", "days until 5 jan 2026": "-287 days",
+    "hours until 6am": "13.9 hours", "hours since 6pm": "22.1 hours", "days between 25 dec and 5 jan": "11 days", "hours from 10pm to 6am": "8 hours"
+  })
 })
 
 test("unix timestamps", () => {

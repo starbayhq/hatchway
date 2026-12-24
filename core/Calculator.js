@@ -290,7 +290,7 @@ function isAddress(text) {
   return parts.length === 4 && parts.every((p) => p <= 255 && p.charAt(0) !== "0")
 }
 
-var MULTIPLES = table({ k: 1e3, m: 1e6, b: 1e9, bn: 1e9, thousand: 1e3, million: 1e6, billion: 1e9, trillion: 1e12, lakh: 1e5, lakhs: 1e5, crore: 1e7, crores: 1e7 })
+var MULTIPLES = table({ k: 1e3, m: 1e6, b: 1e9, bn: 1e9, thousand: 1e3, million: 1e6, billion: 1e9, trillion: 1e12, lakh: 1e5, lakhs: 1e5, crore: 1e7, crores: 1e7, cr: 1e7 })
 
 // The number `text` starts with, and its length. listed: a comma separates
 // here, as in max(1,5) or dec 25,2026. priced: it follows a currency sign.
@@ -299,10 +299,10 @@ function readNumber(text, listed, priced) {
   const european = dotted && !isAddress(dotted[0]) ? dotted : listed ? null : DECIMAL_COMMA.exec(text)
   const digits = (european || (listed ? NO_COMMAS : ENGLISH).exec(text))[0]
   const n = Number(european ? digits.replace(/\./g, "").replace(",", ".") : digits.replace(/,/g, ""))
-  // 5k (Soulver), 2 million, 5 lakh, and of money also 10K, 2.5m and 3bn.
+  // 5k (Soulver), 2 million, 5 lakh, 1.5 cr, and of money also 10K and 2.5m.
   const [, space, word, next] = /^( ?)([a-z]+)(?: +([a-z]{3})(?![a-z]))?/i.exec(text.slice(digits.length)) || ["", "", "", ""]
   const money = priced || CURRENCIES[String(next).toUpperCase()]
-  const by = word.length > 2 || !space && (word === "k" || money) ? MULTIPLES[word.toLowerCase()] : 0
+  const by = word.length > 1 || !space && (word === "k" || money) ? MULTIPLES[word.toLowerCase()] : 0
   return by ? { n: n * by, length: digits.length + space.length + word.length } : { n: n, length: digits.length }
 }
 
@@ -348,13 +348,14 @@ function lex(text) {
 // ----------------------------------------------------------------- values
 
 // A value is an amount {n, unit}, a percentage {n: 0.2, pct} or a date {ms,
-// hasTime}. A date's n is NaN, so a sum that makes no sense of one has no
+// hasTime, every: the unit after which it comes round again, as "friday" and
+// "3pm" do}. A date's n is NaN, so a sum that makes no sense of one has no
 // answer. `lone`: a unit without an amount, like the kg in "kg to lb".
 function amount(n, unit) { return { n: n, unit: unit || null } }
 function percent(n) { return { n: n, unit: null, pct: true } }
-function date(ms, hasTime) {
+function date(ms, hasTime, every) {
   need(Math.abs(ms) <= 8.64e15 - DAY)     // where JS dates end, with room for zones
-  return { n: NaN, unit: null, ms: ms, hasTime: !!hasTime }
+  return { n: NaN, unit: null, ms: ms, hasTime: !!hasTime, every: every }
 }
 function isDate(v) { return v.ms !== undefined }
 function plain(v) { need(!v.unit && !v.pct); return v.n }
@@ -487,10 +488,10 @@ function now() { return new Date(env.nowMs) }
 function midnight(days) { const t = now(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + days).getTime() }
 // Rounded, as a day the clocks change has 23 or 25 hours.
 function daysAway(ms) { return Math.round((new Date(ms).setHours(0, 0, 0, 0) - midnight(0)) / DAY) }
-function onDay(year, month, day) {
+function onDay(year, month, day, every) {
   const t = new Date(year, month, day)
   need(t.getMonth() === month && t.getDate() === day)
-  return date(t.getTime())
+  return date(t.getTime(), false, every)
 }
 function isTime(unit) { return !!unit && sameDimensions(unit.dims, UNITS.s.dims) }
 
@@ -611,18 +612,28 @@ function statement() {
   return takeFrom(CONVERTS) ? target(value) : value
 }
 
-// "days until christmas", "how many weeks since 2020-01-01"
+// "days until christmas", "how many weeks since 2020-01-01", "days between
+// 25 dec and 5 jan"
 function daysUntil() {
   const start = at
   if (is("how") && is("many", 1)) at += 2
   const unit = unitWord(false), way = isTime(unit) && takeFrom(COUNTDOWNS)
+  if (!way && isTime(unit) && (take("between") || take("from"))) {
+    const from = sum()
+    need(isDate(from) && (take("and") || take("to")))
+    const to = sum()
+    need(isDate(to))
+    return convert(between(from, to.every && to.ms < from.ms ? shift(to, amount(1, to.every), 1) : to), unit)
+  }
   if (!way) {
     at = start
     return null
   }
-  const end = sum()
+  let end = sum()
   need(isDate(end))
   did("date")
+  // "5 jan" and "6am" are the next ones, after "since" the last ones.
+  if (end.every && way * (end.ms - (end.hasTime ? env.nowMs : midnight(0))) < 0) end = shift(end, amount(1, end.every), way)
   const ms = end.hasTime || unit.factor < 86400 ? end.ms - env.nowMs : daysAway(end.ms) * DAY
   return amount(way * ms / 1000 / unit.factor, unit)
 }
@@ -730,7 +741,7 @@ function primary() {
   if (t.word) return timestamp() || day() || loneUnit()
   at++
   if (t.date) return onDay.apply(null, t.date)
-  if (t.hours !== undefined) return date(new Date(midnight(0)).setHours(t.hours, t.minutes), true)
+  if (t.hours !== undefined) return date(new Date(midnight(0)).setHours(t.hours, t.minutes), true, UNITS.d)
   if (t.unit) {
     const price = amount(plain(postfix()))
     return times(price, unitPhrase(true, false, t.unit))     // "$30/h"
@@ -767,7 +778,7 @@ function quantity() {
 }
 
 // A year may follow.
-function dayOf(month, day) { return onDay(peek().n >= 1000 ? tokens[at++].n : now().getFullYear(), month, day) }
+function dayOf(month, day) { return peek().n >= 1000 ? onDay(tokens[at++].n, month, day) : onDay(now().getFullYear(), month, day, UNITS.yr) }
 
 // "unix 1700000000", "epoch 1700000000", "unix time", "unix now". A bare
 // "unix" or "epoch" is a word, not a row.
@@ -790,8 +801,8 @@ function day() {
     const holiday = HOLIDAYS[phrase(n).toLowerCase().replace("'", "")]
     if (!holiday) continue
     at += n
-    const next = onDay(now().getFullYear(), holiday[0], holiday[1])
-    return next.ms < midnight(0) ? onDay(now().getFullYear() + 1, holiday[0], holiday[1]) : next
+    const next = onDay(now().getFullYear(), holiday[0], holiday[1], UNITS.yr)
+    return next.ms < midnight(0) ? onDay(now().getFullYear() + 1, holiday[0], holiday[1], UNITS.yr) : next
   }
   if (MONTH[key] !== undefined && isNumber(1)) {
     const number = peek(1).n
@@ -804,7 +815,7 @@ function day() {
   if (weekday === undefined) return null
   at += relative ? 2 : 1
   const ahead = (weekday - now().getDay() + 7) % 7
-  return date(midnight(key === "last" ? ahead - 7 : key === "next" ? ahead || 7 : ahead))
+  return date(midnight(key === "last" ? ahead - 7 : key === "next" ? ahead || 7 : ahead), false, relative ? null : UNITS.wk)
 }
 
 // A unit alone is one of it: "kg to lb", "mile in km".
