@@ -1,13 +1,24 @@
 #!/usr/bin/env node
-// Builds data/emoji.json from Unicode's emoji-test.txt (Unicode License v3):
-//   bin/build-emoji path/to/emoji-test.txt
-// Each row is [symbol, name, group index, skin-toneable 0/1]. Toned variants
-// and the Component group are left out; tones are applied at paste time.
+// Builds data/emoji.json from Unicode's emoji-test.txt and CLDR's English
+// keywords, annotations.json and annotationsDerived.json in the npm packages
+// cldr-annotations-full and cldr-annotations-derived-full (Unicode License v3):
+//   bin/build-emoji emoji-test.txt annotations.json annotationsDerived.json
+// Each row is [symbol, name, group index, skin-toneable 0/1, keywords]. Toned
+// variants and the Component group are left out; tones are applied at paste time.
 const fs = require("fs")
 const path = require("path")
-const src = process.argv[2]
-if (!src) { console.error("usage: bin/build-emoji emoji-test.txt"); process.exit(2) }
-const text = fs.readFileSync(src, "utf8")
+if (process.argv.length < 5) { console.error("usage: bin/build-emoji emoji-test.txt annotations.json annotationsDerived.json"); process.exit(2) }
+const [text, cldr, derived] = process.argv.slice(2, 5).map((file) => fs.readFileSync(file, "utf8"))
+const keywords = { ...JSON.parse(derived).annotationsDerived.annotations, ...JSON.parse(cldr).annotations.annotations }
+// What people type and CLDR lacks.
+const MORE = {
+  "🎉": "congrats congratulations new year", "🙏": "thank you hope", "🍀": "good luck", "❌": "wrong error delete", "❗": "important",
+  "🚀": "ship deploy release", "🚧": "wip", "💾": "save", "📶": "wifi", "🔄": "sync", "📊": "metrics stats", "🐞": "bug", "💬": "comment",
+  "📝": "document", "📁": "directory", "👤": "user", "👥": "team group", "🔒": "security", "🔔": "notification", "🔋": "power",
+  "📱": "smartphone iphone", "👍": "approve", "👋": "goodbye", "🤫": "silence", "🐢": "slow", "👨": "dad father", "👩": "mom mother",
+  "💩": "shit crap", "🖕": "fuck", "🥂": "cheers toast", "🍾": "champagne", "🌶️": "spicy", "🏆": "winner award", "✈️": "flight",
+  "❄️": "winter", "🐣": "easter", "🇺🇸": "usa us america", "🇬🇧": "uk britain"
+}
 const version = (text.match(/^# Version: (\S+)/m) || [])[1] || "?"
 const TONE = /[\u{1F3FB}-\u{1F3FF}]/u
 const all = new Set()
@@ -22,11 +33,12 @@ for (const line of text.split("\n")) {
   all.add(m[1])
   if (group === "Component" || TONE.test(m[1])) continue
   if (groups.indexOf(group) < 0) groups.push(group)
-  rows.push([m[1], m[2], groups.indexOf(group)])
+  const known = keywords[m[1]] || keywords[m[1].replace(/\uFE0F/g, "")]
+  rows.push([m[1], m[2], groups.indexOf(group), 0, [...new Set(known.default.concat(MORE[m[1]] || []).join(" ").toLowerCase().split(/\s+/))].join(" ")])
 }
 // Same rule as core/Emoji.js applyTone: the modifier follows the first code point.
 const toned = (s) => { const cps = Array.from(s); return cps[0] + "\u{1F3FB}" + cps.slice(cps[1] === "️" ? 2 : 1).join("") }
-for (const r of rows) r.push(all.has(toned(r[0])) ? 1 : 0)
+for (const r of rows) r[3] = all.has(toned(r[0])) ? 1 : 0
 const out = path.join(__dirname, "..", "data", "emoji.json")
-fs.writeFileSync(out, JSON.stringify({ source: "Unicode emoji-test.txt " + version, groups, emoji: rows }) + "\n")
+fs.writeFileSync(out, JSON.stringify({ source: `Unicode emoji-test.txt ${version} and CLDR annotations`, groups, emoji: rows }) + "\n")
 console.log(`${rows.length} emoji, ${rows.filter((r) => r[3]).length} toneable -> ${out}`)

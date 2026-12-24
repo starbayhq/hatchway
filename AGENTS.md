@@ -46,7 +46,7 @@ core/*.js           # pure logic without Qt, shared by QML and the node tests
   Contrast.js       #   colors that stay readable on any theme
 ui/Session.qml      # what the launcher is doing: views, search, selection, popups, keys
 ui/LauncherWindow.qml, Header.qml, …   # what it looks like
-data/emoji.json     # built by bin/build-emoji from Unicode's emoji-test.txt
+data/emoji.json     # built by bin/build-emoji from Unicode's emoji names and keywords
 bin/hatchway        # the CLI, plain bash
 docs/, branding/    # the manual, the design and the README's pictures
 preview.png         # the marketplace's picture, also in the README
@@ -135,7 +135,7 @@ Check each of these on the machine instead of assuming it; Omarchy changes often
 The headless cases pass with Omarchy 4.6.2's shell on Quickshell 0.3.2. They fake Hyprland, so check what depends on it on a real one.
 
 - **Done:** root search with the Omarchy menu, aliases, favorites and suggestions; the calculator, quicklinks, web searches, script commands and Settings; clipboard history; snippets; file search; Switch Windows, emoji and Switch Theme; desktop hotkeys in the rows, opening on Applications or Commands.
-- **Gaps:** snippet expansion while typing; clipboard OCR, Paste Sequentially, rich text and renaming; quicklink icons, tags, import and "open with"; emoji keywords and moving pins; theme preview while moving through the list; `hatchway://` links.
+- **Gaps:** snippet expansion while typing; clipboard OCR, Paste Sequentially, rich text and renaming; quicklink icons, tags, import and "open with"; moving emoji pins; theme preview while moving through the list; `hatchway://` links.
 - **Not started:** window layouts, Raycast extensions, `.rayconfig` import.
 
 Won't do:

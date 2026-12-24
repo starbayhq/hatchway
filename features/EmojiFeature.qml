@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import Quickshell.Io
 import "../services"
 import "../core/Emoji.js" as Emoji
@@ -29,8 +28,7 @@ Feature {
   })
 
   property string raw: ""
-  property string keywords: ""
-  readonly property var list: Emoji.parse(emoji.raw, emoji.keywords).list
+  readonly property var list: Emoji.parse(emoji.raw).list
   readonly property var entries: Emoji.searchEntries(emoji.list)
 
   function state(filter) {
@@ -112,13 +110,6 @@ Feature {
     printErrors: false
     onLoaded: emoji.raw = text()
     onLoadFailed: console.error("[hatchway] could not read " + path)
-  }
-
-  // Omarchy's emoji keywords (MIT, read in place) make searches like "lol" work.
-  FileView {
-    path: Quickshell.env("OMARCHY_PATH") ? Quickshell.env("OMARCHY_PATH") + "/shell/plugins/emojis/emojis.json" : ""
-    printErrors: false
-    onLoaded: emoji.keywords = text()
   }
 
   Component.onCompleted: {

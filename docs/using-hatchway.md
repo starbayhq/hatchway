@@ -98,8 +98,8 @@ turn recording off in [Settings](settings.md). The history is on your disk, read
 
 ## Emoji and symbols
 
-**Search Emoji & Symbols** finds every Unicode 17 emoji by name, or by a word like `lol` or `ship`. The ones you
-pinned and used recently come first. The action panel (`Ctrl+K`) sets the skin tone for all of them.
+**Search Emoji & Symbols** finds every Unicode 17 emoji by name, or by a word like `lol`, `congrats` or `ship`. The
+ones you pinned and used recently come first. The action panel (`Ctrl+K`) sets the skin tone for all of them.
 
 ## Switch theme
 

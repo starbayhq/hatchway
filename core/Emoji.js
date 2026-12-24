@@ -6,8 +6,10 @@ var RECENT_LIMIT = 16    // two grid rows
 var CLEAR = 3000000      // Matcher's least score for a match that isn't a guess,
 var EXACT = 5000000      // and the one for the whole text
 
-// The most used ones, roughly in Unicode's order, for searches that fit many.
-var POPULAR = "😂 ❤️ 🤣 👍 😭 🙏 😘 🥰 😍 😊 🎉 😁 💕 🥺 😅 🔥 🤦 🤷 🙄 😆 🤗 😉 🎂 🤔 👏 🙂 😳 🥳 😎 👌 😔 💪 ✨ 💖 👀 😋 😢 👉 💯 🌹 💙 😡 💀 👋 ✅ 😄 😀 😃".split(" ")
+// The most used ones, roughly in Unicode's order, for searches that fit many,
+// then what people mean by a plain word like "car", "moon" or "time".
+var POPULAR = ("😂 ❤️ 🤣 👍 😭 🙏 😘 🥰 😍 😊 🎉 😁 💕 🥺 😅 🔥 🤦 🤷 🙄 😆 🤗 😉 🎂 🤔 👏 🙂 😳 🥳 😎 👌 😔 💪 ✨ 💖 👀 😋 😢 👉 💯 🌹 💙 😡 💀 👋 ✅ 😄 😀 😃 "
+  + "🚗 🌙 ⭐ 🌞 🌈 🌧️ ❄️ 💧 🎵 📱 💰 ⏰ ⏳ 🏆 🏠 💻 🚩 ➡️").split(" ")
 
 // The skin tone setting.
 var TONES = [
@@ -19,24 +21,13 @@ var TONES = [
   { id: "dark", title: "Dark", modifier: "🏿" }
 ]
 
-// data: data/emoji.json; keywordsRaw: Omarchy's emojis.json ([{e, k}]),
-// whose keywords are merged in when it is present.
-function parse(dataRaw, keywordsRaw) {
+// dataRaw: data/emoji.json.
+function parse(dataRaw) {
   var data
   try { data = JSON.parse(String(dataRaw || "")) } catch (e) { return { groups: [], list: [] } }
-  var extra = {}
-  try {
-    var omarchy = JSON.parse(String(keywordsRaw || "[]"))
-    for (var i = 0; i < omarchy.length; i++) if (omarchy[i] && omarchy[i].e) extra[omarchy[i].e] = String(omarchy[i].k || "")
-  } catch (e) {}
   var groups = data.groups || []
   var list = (data.emoji || []).map(function(r) {
-    var name = String(r[1])
-    return {
-      symbol: r[0], name: name, title: titleCase(name), group: groups[r[2]] || "", toneable: r[3] === 1,
-      // Omarchy's keywords lack the emoji-variation selector on some symbols.
-      words: (name + " " + (extra[r[0]] || extra[r[0].replace(/\uFE0F/g, "")] || "")).toLowerCase()
-    }
+    return { symbol: r[0], name: r[1], title: titleCase(r[1]), group: groups[r[2]] || "", toneable: r[3] === 1, words: r[4].split(" ") }
   })
   return { groups: groups, list: list }
 }
@@ -78,7 +69,7 @@ function sections(list, query, state) {
     var hits = [], usual = (state.recent || []).concat(POPULAR)
     for (var j = 0; j < list.length; j++) {
       if (filter && list[j].group !== filter) continue
-      var e = list[j], h = state.hits[e.symbol], u = usual.indexOf(e.symbol)
+      var e = list[j], h = state.hits[e.symbol], u = h ? usual.indexOf(e.symbol) : -1
       // The best field wins, then the very name, then what you use, what most
       // people use, how the name matches and Unicode's order.
       if (h) hits.push({ e: e, s: Math.max(h.title, h.keyword), n: h.title === EXACT, u: u < 0 ? usual.length : u, t: h.title, i: j })
@@ -136,15 +127,13 @@ function aboutFor(c, e) {
     { label: "Name", value: c.title },
     { label: "Category", value: c.subtitle },
     { label: "Code Points", value: codePoints(c.symbol).map(function(ch) { return "U+" + ch.codePointAt(0).toString(16).toUpperCase() }).join(" ") },
-    { label: "Keywords", value: e ? e.words.slice(e.name.length).trim().split(/\s+/).filter(Boolean).join(", ") : "" }
+    { label: "Keywords", value: e ? e.words.join(", ") : "" }
   ].filter(function(r) { return r.value })
 }
 
 // The list as Matcher's candidates: the name as title and the extra keywords.
 function searchEntries(list) {
-  return list.map(function(e) {
-    return { id: e.symbol, title: e.name, keywords: e.words.slice(e.name.length).split(/\s+/).filter(Boolean) }
-  })
+  return list.map(function(e) { return { id: e.symbol, title: e.name, keywords: e.words } })
 }
 
 if (typeof module !== "undefined") {

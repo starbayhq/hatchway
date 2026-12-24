@@ -89,7 +89,7 @@ Your history and settings stay on disk. [What to delete](docs/setup.md#remove)
 | `clipboard`, then `↵` | You see what you copied this week, with the app it came from. `↵` pastes an entry into the window you were in. |
 | `search files`, then `↵` and `proj readme` | You find `~/Projects/hatchway/README.md`, with a preview. |
 | `windows`, then `↵` twice | You go back to the window you used before this one. |
-| `emoji`, then `↵` and `lol` | You find 🤣. `↵` pastes it. |
+| `emoji`, then `↵` and `lol` | You find 😂. `↵` pastes it. |
 
 At most 20 results show, and usually only a few. When nothing fits, your text
 can go to Google, DuckDuckGo or a search of your own.
@@ -145,7 +145,7 @@ server, [**Pilot**](https://pilot.starbayhq.com/), your AI agent, and
 ## Credits and license
 
 The search is ported from [Flea](https://github.com/thisisgm/flea), which has
-[its own MIT license](THIRD-PARTY.md), and the emoji names come from Unicode. How
+[its own MIT license](THIRD-PARTY.md), and the emoji names and keywords come from Unicode. How
 Hatchway behaves follows Raycast for
 Mac. It contains none of Raycast’s code or assets, never contacts its servers
 and isn’t affiliated with or endorsed by Raycast.

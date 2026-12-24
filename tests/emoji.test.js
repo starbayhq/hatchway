@@ -5,7 +5,7 @@ const path = require("node:path")
 const Emoji = require("../core/Emoji.js")
 const Matcher = require("../core/Matcher.js")
 
-const { groups, list } = Emoji.parse(fs.readFileSync(path.join(__dirname, "../data/emoji.json"), "utf8"), "[]")
+const { groups, list } = Emoji.parse(fs.readFileSync(path.join(__dirname, "../data/emoji.json"), "utf8"))
 const state = { pinned: [], recent: [], tone: "none", filter: "all" }
 
 test("the bundled data has every emoji once, without skin tones or components", () => {
@@ -22,9 +22,15 @@ test("without text: pinned, recent, then the categories; a filter leaves one", (
 })
 
 test("a search that fits many shows the very name first, then what you use, then what most people use", () => {
-  const some = list.filter((e) => /heart|^sun/.test(e.name)).map((e) => ({ ...e, words: e.name + " heart sun" }))
+  const some = list.filter((e) => /heart|^sun/.test(e.name)).map((e) => ({ ...e, words: ["heart", "sun"] }))
   const first = (query, recent = []) => Emoji.sections(some, query, { ...state, recent, hits: Matcher.hits(Emoji.searchEntries(some), query) })[0].rows[0].symbol
   assert.deepEqual([first("heart"), first("heart", ["💙"]), first("sun", ["🌞"])], ["❤️", "💙", "☀️"])
+})
+
+test("an everyday word finds the emoji people mean by it", () => {
+  const first = (query) => Emoji.sections(list, query, { ...state, hits: Matcher.hits(Emoji.searchEntries(list), query) })[0].rows[0].symbol
+  const words = { congrats: "🎉", "thank you": "🙏", lol: "😂", idk: "🤷", hi: "👋", car: "🚗", home: "🏠", usa: "🇺🇸" }
+  for (const word in words) assert.equal(first(word), words[word], word)
 })
 
 test("your skin tone goes where an emoji takes one, and the row stays the same", () => {

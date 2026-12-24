@@ -35,7 +35,7 @@ SOFTWARE.
 
 # Third-party data
 
-`data/emoji.json` is made from [Unicode](https://www.unicode.org/)’s `emoji-test.txt`:
+`data/emoji.json` is made from [Unicode](https://www.unicode.org/)’s `emoji-test.txt` and the English keywords of its CLDR project:
 
 ```
 UNICODE LICENSE V3

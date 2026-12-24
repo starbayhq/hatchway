@@ -89,7 +89,7 @@ prepare_files() {
   local size=$1 scale=$2 d=$HEADLESS_DIR theme icon color letter
   local config=$d/home/.config data=$d/home/.local/share state=$d/home/.local/state
   mkdir -p "$d"/{run,logs,fakebin,stub-output,icons,plugin,app-window} "$config/hatchway" "$data" "$state/omarchy/current/theme" \
-    "$d"/omarchy/{shell/plugins/menu,shell/plugins/emojis,default/omarchy,default/i18n}
+    "$d"/omarchy/{shell/plugins/menu,default/omarchy,default/i18n}
 
   # The plugin: what is in the working tree right now.
   tar -C "${HEADLESS_SOURCE:-$headless_repo}" --exclude=./.git --exclude=./tests \
@@ -99,7 +99,6 @@ prepare_files() {
   # Omarchy's own QML modules, with our shell.qml in place of its.
   cp -rL -- "$headless_omarchy"/shell/{Commons,Ui,services} "$d/omarchy/shell/"
   cp -L -- "$headless_omarchy/shell/plugins/menu/MenuModel.js" "$d/omarchy/shell/plugins/menu/"
-  cp -L -- "$headless_omarchy/shell/plugins/emojis/emojis.json" "$d/omarchy/shell/plugins/emojis/"
   cp -rL -- "$headless_omarchy"/default/i18n/{en,locales.json} "$d/omarchy/default/i18n/"
   cp -- "$headless_here/harness.qml" "$d/omarchy/shell/shell.qml"
   cp -- "$headless_here/app-window.qml" "$d/app-window/shell.qml"
