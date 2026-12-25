@@ -96,19 +96,25 @@ confirm() {
   fi
 }
 
-# Whether the link leads to a Hatchway: this one, another, or one that was moved.
+# Whether the link leads to a Hatchway, or to where the plugin was before it was
+# moved or removed. Any other link that leads nowhere can be yours.
 cli_link_is_ours() {
   [[ -L $cli_link ]] || return 1
-  local target
+  local target root link
   target=$(readlink -m "$cli_link")
   [[ $target == */bin/hatchway ]] || return 1
-  [[ ! -e $target ]] || jq -e --arg id "$PLUGIN_ID" '.id == $id' "${target%/bin/hatchway}/manifest.json" >/dev/null 2>&1
+  root=${target%/bin/hatchway}
+  jq -e --arg id "$PLUGIN_ID" '.id == $id' "$root/manifest.json" >/dev/null 2>&1 && return 0
+  for link in "$plugin_link" "$plugin_link".dev-*; do
+    [[ $(readlink -m "$link") == "$root" ]] && return 0
+  done
+  return 1
 }
 
 link_cli() {
-  mkdir -p "$HOME/.local/bin"
+  [[ -L $cli_link && $(readlink -f "$cli_link") == "$self" ]] && return 0
   if [[ ! -e $cli_link && ! -L $cli_link ]] || cli_link_is_ours; then
-    ln -sfn "$self" "$cli_link"
+    mkdir -p "$HOME/.local/bin" && ln -sfn "$self" "$cli_link" || return
     echo "linked $cli_link"
   else
     echo "left your own $cli_link alone; for this one, run $self"
@@ -119,15 +125,17 @@ cmd_install() {
   need_shell
   [[ -f $repo/manifest.json ]] || die "plugin manifest missing at $repo"
 
-  if ! managed && [[ -z $(current_link) ]]; then
-    mkdir -p "$plugins_dir"
-    if [[ -e $plugin_link && ! -L $plugin_link ]]; then
-      die "$plugin_link exists and is not a symlink; remove it with: omarchy plugin remove $PLUGIN_ID"
-    fi
-    ln -sfn "$repo" "$plugin_link"
+  local missing=0
+  ! managed && [[ -z $(current_link) ]] && missing=1
+  if (( missing )) && [[ -e $plugin_link && ! -L $plugin_link ]]; then
+    die "$plugin_link exists and is not a symlink; remove it with: omarchy plugin remove $PLUGIN_ID"
+  fi
+  # First, because the old plugin link says where a moved checkout was.
+  link_cli || die "could not add $cli_link, so nothing was turned on"
+  if (( missing )); then
+    mkdir -p "$plugins_dir" && ln -sfn "$repo" "$plugin_link" || die "could not add $plugin_link"
     echo "linked $plugin_link -> $repo"
   fi
-  link_cli
 
   omarchy-shell -q shell rescanPlugins
   local out i
@@ -149,9 +157,14 @@ cmd_install() {
   die "plugin did not answer; check the shell log with: qs log -n -p \"\$OMARCHY_PATH/shell\""
 }
 
+# What still loads the hotkey file, as file:line:text.
+hotkey_loads() {
+  grep -RnP --devices=skip --include='*.lua' --exclude=hatchway.lua '^(?!\s*--).*\bhypr[./]hatchway\b' "$hypr_dir" 2>/dev/null
+}
+
 cmd_uninstall() {
   need_shell
-  local assume_yes=0
+  local assume_yes=0 loads
   [[ ${1:-} == --yes || ${1:-} == -y ]] && assume_yes=1
 
   if [[ -L $cli_link && $(readlink -f "$cli_link") == "$self" ]]; then
@@ -162,8 +175,14 @@ cmd_uninstall() {
       echo "kept the hotkey; remove $hypr_dir/hatchway.lua and require(\"hypr.hatchway\") yourself, or pass --yes"
     elif confirm "Remove the hotkey ($hypr_dir/hatchway.lua and its require in hyprland.lua)?" "$assume_yes"; then
       sed -i --follow-symlinks -E '/^\s*require\("hypr\.hatchway"\)\s*$/d' "$hypr_dir/hyprland.lua"
-      rm "$hypr_dir/hatchway.lua" && echo "removed $hypr_dir/hatchway.lua"
-      hyprctl reload >/dev/null 2>&1
+      # Without the file, a line that is still there would break the whole config.
+      loads=$(hotkey_loads)
+      if [[ -n $loads ]]; then
+        printf 'kept %s, because your config still loads it:\n%s\nTake that out first, then delete the file.\n' "$hypr_dir/hatchway.lua" "$loads" >&2
+      elif rm "$hypr_dir/hatchway.lua"; then
+        echo "removed $hypr_dir/hatchway.lua"
+        hyprctl reload >/dev/null 2>&1
+      fi
     fi
   fi
 
@@ -331,12 +350,12 @@ cmd_setup_hyprland() {
   confirm "Make these changes?" "$assume_yes" || die "nothing changed"
 
   if [[ ! -f $file ]]; then
-    hyprland_config >"$file"
+    hyprland_config >"$file" || die "could not write $file"
     echo "wrote $file"
   fi
 
   if (( needs_require )); then
-    printf '\nrequire("hypr.hatchway")\n' >>"$main"
+    printf '\nrequire("hypr.hatchway")\n' >>"$main" || die "could not add require(\"hypr.hatchway\") to $main"
     echo "added require(\"hypr.hatchway\") to $main"
   fi
   hyprctl reload >/dev/null && echo "reloaded Hyprland"

@@ -33,6 +33,8 @@ click on it restarts the shell.
 hatchway uninstall      # removes the plugin and the command, and asks to remove hatchway.lua
 ```
 
+If something in your Hyprland config still loads `hatchway.lua`, the file stays and the command says where.
+
 Remove any [hotkeys](keyboard.md#keys-of-your-own) you added yourself. Your data stays until you delete `~/.config/hatchway`,
 `~/.local/share/hatchway` and `~/.cache/hatchway`.
 

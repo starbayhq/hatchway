@@ -77,19 +77,71 @@ test("install replaces a hatchway command only if it leads to Hatchway", (t) => 
   }
   fs.writeFileSync(home + "/tool", "")
   const install = () => { const r = hatchway("install"); assert.equal(r.status, 0, r.stderr); return r.stdout }
-  for (const target of [null, self, home + "/copy/bin/hatchway", home + "/moved/bin/hatchway"]) {
-    fs.rmSync(link, { force: true })
+  const plugin = home + "/.config/omarchy/plugins/starbay.hatchway"
+  const reset = (target) => {
+    for (const old of [link, plugin]) fs.rmSync(old, { force: true })
     if (target) fs.symlinkSync(target, link)
+  }
+  for (const target of [null, home + "/copy/bin/hatchway", plugin + "/bin/hatchway", home + "/moved/bin/hatchway"]) {
+    reset(target)
+    if (target?.includes("moved")) fs.symlinkSync(home + "/moved", plugin)
     assert.match(install(), /^linked .*\/\.local\/bin\/hatchway$/m, target)
     assert.equal(fs.readlinkSync(link), fs.realpathSync(self), target)
   }
-  for (const target of [home + "/other/bin/hatchway", home + "/tool", home + "/gone"]) {
-    fs.rmSync(link, { force: true })
-    fs.symlinkSync(target, link)
+  const made = fs.lstatSync(link).ino
+  install()
+  assert.equal(fs.lstatSync(link).ino, made, "a link that is right stays as it is")
+  for (const target of [home + "/other/bin/hatchway", home + "/tool", home + "/gone", home + "/unplugged/bin/hatchway"]) {
+    reset(target)
     assert.match(install(), /^left your own /m, target)
     assert.equal(hatchway("uninstall", "--yes").status, 0)
     assert.equal(fs.readlinkSync(link), target)
   }
+})
+
+test("uninstalling keeps the hotkey file while something still loads it", (t) => {
+  const load = 'require("hypr.hatchway")'
+  const cases = {
+    "a line of your own": ({ lua }) => fs.writeFileSync(lua, load + " -- launcher\n"),
+    "another file": ({ lua, home }) => fs.writeFileSync(home + "/.config/hypr/bindings.lua", "pcall(require, 'hypr.hatchway')\n"),
+    "a file that can't be replaced": ({ lua, home }) => {
+      fs.mkdirSync(home + "/dotfiles")
+      fs.renameSync(lua, home + "/dotfiles/hyprland.lua")
+      fs.symlinkSync(home + "/dotfiles/hyprland.lua", lua)
+      fs.chmodSync(home + "/dotfiles", 0o555)
+    }
+  }
+  for (const [name, change] of Object.entries(cases)) {
+    if (name.includes("replaced") && process.getuid() === 0) continue // Root can.
+    const { home, setup, hatchway, written } = tempHome(t), lua = home + "/.config/hypr/hyprland.lua"
+    assert.equal(setup().status, 0)
+    change({ home, lua })
+    const r = hatchway("uninstall", "--yes")
+    if (fs.existsSync(home + "/dotfiles")) fs.chmodSync(home + "/dotfiles", 0o755)
+    assert.ok(written(), name)
+    assert.match(r.stderr, /^kept .*hatchway\.lua, because your config still loads it:\n.*\.lua:\d+:.*hypr\.hatchway/m, name)
+    assert.doesNotMatch(r.stdout, /removed .*hatchway\.lua/, name)
+  }
+  // A comment loads nothing.
+  const { home, setup, hatchway, written } = tempHome(t, "-- hypr.hatchway has my launcher\n")
+  assert.equal(setup().status, 0)
+  assert.equal(hatchway("uninstall", "--yes").status, 0)
+  assert.equal(written(), false)
+})
+
+test("setup and install say so when they can't write", { skip: process.getuid() === 0 && "root can write anywhere" }, (t) => {
+  const { home, setup, hatchway } = tempHome(t), hypr = home + "/.config/hypr", bin = home + "/.local/bin"
+  fs.writeFileSync(home + "/bin/omarchy", '#!/bin/bash\necho "$@" >> "$HOME/asked"\n', { mode: 0o755 })
+  fs.mkdirSync(bin, { recursive: true })
+  for (const [path, mode, run] of [[bin, 0o555, () => hatchway("install")], [hypr, 0o555, setup], [hypr + "/hyprland.lua", 0o444, setup]]) {
+    const before = fs.statSync(path).mode
+    fs.chmodSync(path, mode)
+    const r = run()
+    fs.chmodSync(path, before)
+    assert.equal(r.status, 1, path + r.stdout)
+    assert.match(r.stderr, /^hatchway: could not (add|write) /m, path)
+  }
+  assert.equal(fs.existsSync(home + "/asked"), false)
 })
 
 // Loads Omarchy's binding files, the user's and then the generated one, the way
