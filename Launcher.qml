@@ -7,7 +7,8 @@ import Quickshell
 // collects garbage in small steps in between. Objects made halfway through a
 // collection can lose their functions and stop following their bindings, without
 // a word in the log: Hatchway then runs, but reads and saves nothing. So finish
-// any collection first. tests/headless/loading.case.sh shows it (Qt 6.12.1).
+// any collection first, and leave no reason to start one during the build.
+// tests/headless/loading.case.sh shows it (Qt 6.12.1).
 Item {
   id: root
 
@@ -36,8 +37,15 @@ Item {
     interval: 0
     running: true
     onTriggered: {
+      // Qt starts the next collection when there is twice as much as this one leaves, counting text and the rest
+      // apart. The build takes about 1 MB of text and 5 MB of the rest, so have 4 and 16 MB around meanwhile. Only a
+      // heap that is mostly small gaps would still need one; Omarchy's shell has far fewer, also after many reloads.
+      var room = ["x".repeat(2 ** 21)]
+      for (var i = 0; i < 512; i++) room.push(new Array(4000))
       gc()
       loader.active = true
+      room = null
+      gc()
     }
   }
 

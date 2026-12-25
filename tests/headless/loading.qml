@@ -15,18 +15,19 @@ ShellRoot {
   property int round: 0
   property int broken: 0
 
-  // What a real shell keeps, and what it throws away.
-  property var kept: {
+  // What a real shell keeps, and what it throws away. It has little at first.
+  property var kept: null
+  function fill() {
     var list = []
     for (var i = 0; i < 60000; i++) list.push({ i: i, more: { list: [i] } })
-    return list
+    shell.kept = list
   }
   property var thrownAway: null
   Timer {
     interval: 1; repeat: true; running: true
     onTriggered: {
       var list = []
-      for (var i = 0; i < 15000; i++) list.push({ i: i, text: "x" + i })
+      for (var i = 0; i < (shell.kept ? 15000 : 2000); i++) list.push({ i: i, text: "x" + i })
       shell.thrownAway = list
     }
   }
@@ -55,7 +56,12 @@ ShellRoot {
   Timer {
     id: next
     interval: 40; running: true
-    onTriggered: { shell.round++; check.left = 12; plugin.active = true }
+    onTriggered: {
+      if (shell.round === Math.floor(shell.rounds / 2)) shell.fill()
+      shell.round++
+      check.left = 12
+      plugin.active = true
+    }
   }
 
   Timer {
