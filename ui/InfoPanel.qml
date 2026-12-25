@@ -11,7 +11,7 @@ Rectangle {
 
   height: content.implicitHeight + Look.px(24)
   radius: Style.cornerRadius
-  color: Look.background
+  color: Look.popup
   border.width: 1
   border.color: Util.alpha(Look.foreground, 0.15)
 

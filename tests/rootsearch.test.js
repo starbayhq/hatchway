@@ -56,6 +56,11 @@ test("a submenu lists its children, and searches all below them", () => {
   assert.deepEqual([submenu(""), submenu("night")], [{ menu: ["Toggle"] }, { results: ["Nightlight"] }])
 })
 
+test("a day ago goes by the calendar, as the lists are split", () => {
+  const at = (day, hour) => new Date(2026, 11, day, hour).getTime()
+  assert.deepEqual([at(24, 23), at(24, 3), at(23, 23), at(22, 1)].map((ms) => RS.relativeTime(ms, at(25, 4))), ["5 h ago", "Yesterday", "2 days ago", "3 days ago"])
+})
+
 test("favorites keep their order as they are added, moved and removed", () => {
   const commands = { a: { favoriteOrder: 0 }, b: { favoriteOrder: 1 }, c: {} }
   assert.deepEqual(RS.reorderFavorites(commands, "c", "favorite-add"), { a: 0, b: 1, c: 2 })

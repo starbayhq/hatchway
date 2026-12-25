@@ -209,6 +209,10 @@ Item {
     visible: row.isSection && row.title.length > 0
     anchors.left: parent.left
     anchors.leftMargin: Look.px(12)
+    anchors.right: parent.right
+    anchors.rightMargin: Look.px(12)
+    horizontalAlignment: Text.AlignLeft
+    elide: Text.ElideMiddle
     anchors.bottom: parent.bottom
     anchors.bottomMargin: Look.px(6)
     size: Style.font.caption

@@ -43,8 +43,9 @@ function relativeTime(ms, nowMs) {
   if (s < 60) return "Just now"
   if (s < 3600) return Math.floor(s / 60) + " min ago"
   if (s < 86400) return Math.floor(s / 3600) + " h ago"
-  var d = Math.floor(s / 86400)
-  return d === 1 ? "Yesterday" : d + " days ago"
+  // By the calendar, as the lists are split. A day the clocks change has 23 or 25 hours.
+  var d = Math.round((new Date(nowMs).setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 86400000)
+  return d < 2 ? "Yesterday" : d + " days ago"
 }
 
 // The root dropdown (Ctrl+P), which narrows root search by type.

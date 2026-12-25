@@ -10,9 +10,9 @@ function xdg(env, name, homeFallback) {
 function resolve(env) {
   var home = String(env("HOME") || "").replace(/\/+$/, "")
   if (!home) throw new Error("HOME is not set")
-  var uid = String(env("UID") || "")
   var config = xdg(env, "XDG_CONFIG_HOME", home + "/.config") + "/" + APP
   var data = xdg(env, "XDG_DATA_HOME", home + "/.local/share") + "/" + APP
+  var cache = xdg(env, "XDG_CACHE_HOME", home + "/.cache")
 
   return {
     home: home,
@@ -22,8 +22,8 @@ function resolve(env) {
     data: data,
     db: data + "/db",
     clipboard: data + "/clipboard",
-    cache: xdg(env, "XDG_CACHE_HOME", home + "/.cache") + "/" + APP,
-    runtime: xdg(env, "XDG_RUNTIME_DIR", uid ? "/run/user/" + uid : "/tmp") + "/" + APP
+    cache: cache + "/" + APP,
+    runtime: xdg(env, "XDG_RUNTIME_DIR", cache) + "/" + APP
   }
 }
 

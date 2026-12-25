@@ -88,8 +88,8 @@ Feature {
     }
     var out = Settings.sections(Object.assign({}, settings.config, settings.general), settings.nameOf)
     var commands = settings.store.loaded ? settings.store.doc.commands : {}, ids = Object.keys(commands)
-    var off = settings.commandRows("setting-enable:", ids.filter((id) => commands[id].enabled === false), () => ({ typeLabel: "Off" }))
-    var aliased = settings.commandRows("setting-alias:", ids.filter((id) => commands[id].alias), (id) => ({ alias: commands[id].alias }))
+    var off = settings.commandRows("setting-enable:", ids.filter((id) => commands[id].enabled === false), ["disabled commands"], () => ({ typeLabel: "Off" }))
+    var aliased = settings.commandRows("setting-alias:", ids.filter((id) => commands[id].alias), ["alias", "aliases"], (id) => ({ alias: commands[id].alias }))
     var advanced = out.pop()
     advanced.rows.push({ id: "setting-file", title: "Open Config File", subtitle: settings.host.paths.configFile.replace(settings.host.paths.home, "~"), glyph: "\uf0ad", keywords: ["config.json", "edit"] })
     if (off.length) out.push({ id: "settings-disabled", title: "Disabled Commands", rows: off })
@@ -97,10 +97,10 @@ Feature {
     return out.concat([advanced])
   }
 
-  function commandRows(prefix, ids, extra) {
+  function commandRows(prefix, ids, keywords, extra) {
     return ids.map((id) => {
       var c = settings.host.root.byId[id] || { title: id, subtitle: "Not installed", glyph: "\uf059" }   // nf-fa-question_circle
-      return Object.assign({ id: prefix + id, title: c.title, subtitle: c.subtitle, glyph: c.glyph, glyphFont: c.glyphFont, iconName: c.iconName, keywords: c.keywords }, extra(id))
+      return Object.assign({ id: prefix + id, title: c.title, subtitle: c.subtitle, glyph: c.glyph, glyphFont: c.glyphFont, iconName: c.iconName, keywords: keywords.concat(c.keywords || []) }, extra(id))
     }).sort((a, b) => a.title.localeCompare(b.title))
   }
 

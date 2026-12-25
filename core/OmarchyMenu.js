@@ -145,15 +145,26 @@ function breadcrumb(tree, id) {
   return labels
 }
 
+function isHidden(guards, id) { return !!(guards && guards.when) && guards.when[id] === false }
+
+// Like Omarchy, which also hides a menu, or a link to one, with nothing to show in it.
 function isVisible(tree, guards, id) {
   var seen = {}
   var current = id
   while (current && current !== "root" && tree.items[current] && !seen[current]) {
     seen[current] = true
-    if (guards && guards.when && guards.when[current] === false) return false
+    if (isHidden(guards, current)) return false
     current = tree.items[current].parent
   }
-  return true
+  return hasContent(tree, guards, tree.items[id], {})
+}
+
+function hasContent(tree, guards, item, seen) {
+  if (item.kind === "link") item = tree.items[item.target]
+  if (!item || seen[item.id]) return false
+  if (item.kind === "action" || item.provider) return true
+  seen[item.id] = true
+  return (tree.children[item.id] || []).some(function(id) { return !isHidden(guards, id) && hasContent(tree, guards, tree.items[id], seen) })
 }
 
 // Lines like "system.lock:w:1": which conditions hold.

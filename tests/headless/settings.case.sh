@@ -111,7 +111,7 @@ check "an app is disabled" '.toast.title | endswith("disabled")' true
 key ctrl+comma
 settle
 key ctrl+u
-type_text "calen"
+type_text "disabled"
 check "the settings list it" '[.selected.typeLabel, .selected.title | test("Off|Calendar")] | all' true
 key Return
 check "Enter brings it back" '.toast.title | endswith("enabled")' true

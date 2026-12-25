@@ -31,11 +31,19 @@ test("your items change fields of Omarchy's and add new ones", () => {
 
 test("the bar's panels fill in for what the menu lacks, and everyday words find its items", () => {
   const stock = M.parse('{"setup":{"label":"Setup"},"setup.wifi":{"label":"Theirs","action":"x"},"system.reboot":{"label":"Reboot","action":"y"},"update.hardware.wifi":{"label":"Wi-Fi","action":"z"}}').items
-  const mine = M.parse('{"setup.power":{"label":"Mine"},"system.reboot":{"action":"my-reboot"}}').items
+  const mine = M.parse('{"setup.power":{"label":"Mine","action":"w"},"system.reboot":{"action":"my-reboot"}}').items
   const all = M.candidates(M.buildTree(M.completed(stock, mine), mine), {}, {}), row = (id) => all.filter((c) => c.menuId === id)
   assert.deepEqual(["setup.wifi", "setup.power", "setup.audio"].map((id) => row(id).map((c) => c.title)), [["Theirs"], ["Mine"], ["Audio"]])
   assert.deepEqual([row("system.reboot")[0].keywords, row("system.reboot")[0].changed, row("setup.wifi")[0].changed], [["restart"], true, false])
   assert.deepEqual([row("update.hardware.wifi")[0].place, row("update.hardware.wifi")[0].keywords], ["Restart", ["Restart WiFi"]])
+})
+
+test("a menu without anything to show is hidden, and so is a link to it", () => {
+  const tree = treeOf(`{"tools":{"label":"Tools"},"tools.deep":{"label":"Deep"},"tools.deep.gone":{"label":"Gone","action":"x","when":"false"},"to.tools":{"label":"To Tools","target":"tools"},
+    "font":{"label":"Font","provider":"fonts"},"to.font":{"label":"To Font","target":"font"},"loop":{"label":"Loop"},"loop.again":{"label":"Again","target":"loop"}}`)
+  const shown = (when) => M.candidates(tree, { when }, {}).map((c) => c.menuId)
+  assert.deepEqual(shown({}), ["tools", "tools.deep", "tools.deep.gone", "to.tools", "font", "to.font"])
+  assert.deepEqual(shown({ "tools.deep.gone": false }), ["font", "to.font"])
 })
 
 for (const [version, style] of [["4.0.0", "style"], ["4.5.0-rc2", "appearance"]]) test("the menu of Omarchy " + version, () => {
