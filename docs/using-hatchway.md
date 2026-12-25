@@ -59,8 +59,9 @@ goes to the window on its workspace. A minimized one comes back to the workspace
 ## Search files
 
 Finds files and folders by name in your home folder. Words can match the folders too: `proj readme` finds
-`~/Projects/hatchway/README.md`. An empty search shows files you opened recently, and the pane on the right shows
-text, pictures, videos and what is in a folder. PDFs need `pdftoppm`, from `poppler`.
+`~/Projects/hatchway/README.md`. An empty search shows files you opened recently. Hatchway forgets one you haven’t opened
+for two to three months. The pane on the right shows text, pictures, videos and what is in a folder. PDFs need `pdftoppm`,
+from `poppler`.
 
 Type a path to walk through folders: start with `~/` or `/`, and press `Tab` to go into the selected one.
 
@@ -90,7 +91,8 @@ There is no index and nothing runs in the background: `fd` lists the names afres
 ## Clipboard history
 
 Hatchway records the text, links, colors, files and pictures you copy, and the app they came from, **from the moment
-it is installed**. It keeps the last 1000 for a week, and pinned ones until you delete them. `Ctrl+P` shows one type only.
+it is installed**. It keeps the last 1000 for a week, and pinned ones until you delete them. A deleted one leaves the
+disk a minute later, so that Undo can bring it back. `Ctrl+P` shows one type only.
 
 Copies that password managers mark as secret are never recorded, nor is anything from KeePassXC, Bitwarden,
 1Password and Seahorse, or within half a second of leaving one. You can add apps to that list, keep copies longer, or

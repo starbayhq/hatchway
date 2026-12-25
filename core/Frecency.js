@@ -41,12 +41,18 @@ function recordVisit(entry, nowMs, searchTerm) {
   }
 }
 
+// The ids starting with `prefix` whose visits count no more than none at all.
+function spent(items, prefix, nowMs) {
+  return Object.keys(items).filter(function(id) { return id.indexOf(prefix) === 0 && score(items[id].anchor, nowMs / 1000) <= 1 })
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     SEARCH_TERM_WINDOW_MS: SEARCH_TERM_WINDOW_MS,
     MAX_SEARCH_TERMS: MAX_SEARCH_TERMS,
     score: score,
     visit: visit,
-    recordVisit: recordVisit
+    recordVisit: recordVisit,
+    spent: spent
   }
 }

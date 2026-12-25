@@ -50,6 +50,13 @@ test("recordVisit stores anchor, openedAt and deduped lowercased terms", () => {
   assert.equal(e.searchTerms[e.searchTerms.length - 1].term, "q29")
 })
 
+test("a file opened once is spent after some 67 days, one opened often later, a command never", () => {
+  const once = F.recordVisit(null, T * 1000), often = [1, 2, 3, 4].reduce((e) => F.recordVisit(e, T * 1000), once)
+  const items = { "file:/once": once, "file:/often": often, "app:once": once }
+  const spent = (days) => F.spent(items, "file:", (T + days * DAY) * 1000)
+  assert.deepEqual([spent(66), spent(67), spent(91)], [[], ["file:/once"], ["file:/once", "file:/often"]])
+})
+
 test("the search-term window is 17 days", () => {
   assert.equal(F.SEARCH_TERM_WINDOW_MS, 17 * DAY * 1000)
 })

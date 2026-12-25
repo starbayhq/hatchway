@@ -32,8 +32,9 @@ of the letter before.
 ## Files without an index
 
 Search Files lists every name with `fd` when you open it and searches that list with `rg`. Even for a large home folder
-that takes a fraction of a second. So there is no index to build, watch or repair, and nothing about your files stays
-on disk. What it can’t do is search inside files.
+that takes a fraction of a second. So there is no index to build, watch or repair, and all that stays on disk is which
+files you opened there, for the recent ones and the order of results. Each is forgotten once it no longer counts, about
+two months after you last opened it, or three if you opened it often. What it can’t do is search inside files.
 
 ## What it stores
 

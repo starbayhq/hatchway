@@ -80,6 +80,12 @@ key ctrl+d
 check_output "Ctrl+D moves it to the Trash" "trash -- $HEADLESS_DIR/home/Documents/report.txt" bash -c 'jq -r "select(.command == \"gio\") | .args | join(\" \")" "$HEADLESS_DIR/calls.log"'
 check "and says so" .toast.title "report.txt moved to the Trash"
 close_launcher
+store=$HEADLESS_DIR/home/.local/share/hatchway/db/frecency.json
+old=$(jq '(.items[] | .anchor) -= 70 * 86400 | .items["app:old"] = (.items | to_entries[0].value)' "$store") && printf '%s\n' "$old" >"$store"
+restart_launcher
+open_launcher
+check_output "a file not opened for months is forgotten, a command isn't" "app:old" jq -r '.items | keys | map(select(test("^file:|^app:old"))) | join(" ")' "$store"
+close_launcher
 
 echo "from root search"
 open_launcher

@@ -41,6 +41,11 @@ Feature {
   readonly property var shown: ({ files: {} })
 
   function entering() { service.refresh() }
+  // Files that no longer count are forgotten. Commands aren't: once used, they show before you type.
+  function opened() {
+    var store = files.host.root.frecency, old = Frecency.spent(store.doc?.items || {}, Files.PREFIX, Date.now())
+    if (old.length) store.note((doc) => old.forEach((id) => { delete doc.items[id] }))
+  }
 
   function score(path) {
     var used = files.host.root.frecency.doc.items[Files.PREFIX + path]
