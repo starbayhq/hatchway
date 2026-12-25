@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "starbay.hatchway",
   "name": "Hatchway",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "author": "Starbay",
   "license": "MIT",
   "description": "Your launcher: apps, files, windows, clipboard history, a calculator and the whole Omarchy menu in one search",
