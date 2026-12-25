@@ -22,7 +22,10 @@ Feature {
       noMatchTitle: "No Matching Calculations", noMatchMessage: "No saved question or answer matches your search."
     }
   })
-  function opened() { data.refresh() }
+  function opened() {
+    data.refresh()
+    calculator.prune()
+  }
 
   // 12- or 24-hour clock from config.json clockFormat, else the Qt locale.
   readonly property bool hour12: calculator.host.config.clockFormat === "auto"
@@ -92,10 +95,13 @@ Feature {
     switch (action) {
       case "open-history": return { push: { kind: "calculator-history", title: "Calculator History" } }
       case "delete-entry":
-        var gone = calculator.saved(id)
-        calculator.update((history) => history.filter((h) => Rows.HISTORY_PREFIX + h.id !== id))
-        if (gone) calculator.host.root.forget([gone.query])
-        return { toast: { style: "success", title: "Entry deleted" } }
+        var gone = calculator.entryFor(id, request)
+        calculator.update((history) => history.filter((h) => h.id !== gone.id))
+        calculator.host.root.forget([gone.query])
+        return { toast: { style: "success", title: "Entry deleted", actions: [{ id: "undo", title: "Undo", done: "Entry restored", run: function() {
+          calculator.update((history) => Calculator.pushHistory(history, gone, Date.now()).sort((a, b) => b.createdAt - a.createdAt))
+          calculator.host.root.remember(gone.query)
+        } }] } }
       case "delete-all-entries":
         calculator.host.root.forget(calculator.history.map((h) => h.query))
         calculator.update(() => [])
@@ -119,13 +125,24 @@ Feature {
   function update(change) {
     store.update(function(doc) { doc.history = change(doc.history) })
   }
+  function prune() {
+    var kept = Calculator.pruneHistory(calculator.history, Date.now())
+    if (kept.length < calculator.history.length) store.note((doc) => { doc.history = kept })
+  }
 
-  Store { id: store; host: calculator.host; document: "calculator" }
+  Store {
+    id: store
+    host: calculator.host
+    document: "calculator"
+    // Later, since `history` doesn't have it yet.
+    onLoadedChanged: Qt.callLater(calculator.prune)
+  }
 
   CalculatorData {
     id: data
     cacheDir: calculator.host.directoriesReady ? calculator.host.paths.cache : ""
     ratesEnabled: calculator.host.config.currencyRates
+    open: calculator.host.launcherOpen
     // Work out a sum on screen again.
     onRatesFetchedAtChanged: calculator.host.rowsChanged("root")
     onZonesAtChanged: calculator.host.rowsChanged("root")

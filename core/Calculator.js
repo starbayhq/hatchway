@@ -1006,11 +1006,13 @@ function parseRates(doc) {
   return out
 }
 
-// History: newest first, each question once.
+// History: newest first, each question once, for 90 days.
 var HISTORY_LIMIT = 4096
 
+function pruneHistory(history, nowMs) { return history.filter((h) => nowMs - h.createdAt < 90 * DAY) }
+
 function pushHistory(history, entry, nowMs) {
-  const kept = history.filter((h) => h.query !== entry.query && nowMs - h.createdAt < 90 * DAY)
+  const kept = pruneHistory(history, nowMs).filter((h) => h.query !== entry.query)
   return [Object.assign({ createdAt: nowMs }, entry)].concat(kept).slice(0, HISTORY_LIMIT)
 }
 
@@ -1021,7 +1023,8 @@ function filterHistory(history, query) {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    evaluate: evaluate, currencyNames: currencyNames, parseRates: parseRates, pushHistory: pushHistory, filterHistory: filterHistory,
+    evaluate: evaluate, currencyNames: currencyNames, parseRates: parseRates,
+    pruneHistory: pruneHistory, pushHistory: pushHistory, filterHistory: filterHistory,
     HISTORY_LIMIT: HISTORY_LIMIT, CURRENCIES: CURRENCIES, ZONES: ZONES
   }
 }

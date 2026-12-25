@@ -164,6 +164,7 @@ test("history is newest first, unique, pruned after 90 days and capped", () => {
   h = C.pushHistory(h, { id: "4", query: "5 ft to cm", result: "152.4 cm" }, NOW)
   assert.deepEqual(h.map((e) => e.id), ["4", "3"])
   assert.deepEqual(C.filterHistory(h, "CM").map((e) => e.id), ["4"])
+  assert.deepEqual(C.pruneHistory([{ id: "new", createdAt: NOW - 89 * 864e5 }, { id: "old", createdAt: NOW - 91 * 864e5 }], NOW).map((e) => e.id), ["new"])
   const full = Array.from({ length: C.HISTORY_LIMIT }, (_, i) => ({ query: "q" + i, createdAt: NOW }))
   assert.equal(C.pushHistory(full, { query: "new" }, NOW).length, C.HISTORY_LIMIT)
 })

@@ -13,6 +13,8 @@ Item {
   property string cacheDir: ""
   property bool ratesEnabled: true
   onRatesEnabledChanged: data.refresh()
+  // Rates are downloaded only while the launcher is open.
+  required property bool open
 
   property var rates: null          // {base, date, rates: {CODE: perBase}}
   property var zones: ({})          // IANA name -> minutes east of UTC
@@ -33,7 +35,7 @@ Item {
   function refresh() {
     var now = Date.now()
     if (now - data.zonesAt > data.zonesMaxAgeMs && !zoneProcess.running) zoneProcess.running = true
-    if (data.ratesEnabled && data.cacheRead && !data.request
+    if (data.open && data.ratesEnabled && data.cacheRead && !data.request
         && now - data.ratesFetchedAt > data.ratesMaxAgeMs && now - data.ratesTriedAt > data.retryAfterMs)
       data.fetchRates()
   }

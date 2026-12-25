@@ -18,7 +18,7 @@ test("the rates address is fixed and the only one", () => {
 
 // The real service against a server on this machine: each instance has its own
 // cache directory, and its name is the path it asks for.
-test("rates are fetched once, cached, and an old cache is used while the full list loads", { skip: !process.env.HATCHWAY_QML_RUNNER, timeout: 30000 }, async (t) => {
+test("rates are fetched once and only for an open launcher, cached, and an old cache is used while the full list loads", { skip: !process.env.HATCHWAY_QML_RUNNER, timeout: 30000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hatchway-rates-"))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const requests = []
@@ -39,7 +39,7 @@ test("rates are fetched once, cached, and an old cache is used while the full li
   fs.writeFileSync(path.join(dir, "services/CalculatorData.qml"), source.replace(RATES_URL, JSON.stringify(address) + " + data.objectName"))
   const cacheFile = (name) => path.join(dir, "cache", name, "currencies.json")
   const old = { fetchedAt: Date.now(), base: "EUR", date: "2026-12-23", rates: { USD: 1.0678 } }
-  const caches = { empty: null, old, fresh: { ...old, source: address + "fresh" }, stale: { ...old, source: address + "stale", fetchedAt: Date.now() - 13 * 3600e3 }, off: old, broken: old }
+  const caches = { empty: null, old, fresh: { ...old, source: address + "fresh" }, stale: { ...old, source: address + "stale", fetchedAt: Date.now() - 13 * 3600e3 }, off: old, closed: old, broken: old }
   for (const name in caches) {
     fs.mkdirSync(path.dirname(cacheFile(name)), { recursive: true })
     if (caches[name]) fs.writeFileSync(cacheFile(name), JSON.stringify(caches[name]))
@@ -52,6 +52,7 @@ ShellRoot {
   property var seen: ({})
   component Rates: CalculatorData {
     id: rates
+    open: true
     cacheDir: ${JSON.stringify(path.join(dir, "cache") + "/")} + objectName
     onRatesChanged: { var s = shell.seen; s[objectName] = (s[objectName] || []).concat([Object.keys(rates.rates.rates).join("+")]) }
   }
@@ -60,6 +61,7 @@ ShellRoot {
   Rates { objectName: "fresh" }
   Rates { objectName: "stale" }
   Rates { objectName: "off"; ratesEnabled: false }
+  Rates { objectName: "closed"; open: false }
   Rates { objectName: "broken" }
   Timer { interval: 1200; running: true; onTriggered: { console.log("HATCHWAY_RATES:" + JSON.stringify(shell.seen)); Qt.quit() } }
 }
@@ -77,7 +79,7 @@ ShellRoot {
   const line = /HATCHWAY_RATES:(\{.*\})/.exec(output)
   assert.ok(line, output)
   assert.deepEqual(JSON.parse(line[1]), {
-    empty: ["USD+AED"], old: ["USD", "USD+AED"], fresh: ["USD"], stale: ["USD", "USD+AED"], off: ["USD"], broken: ["USD"]
+    empty: ["USD+AED"], old: ["USD", "USD+AED"], fresh: ["USD"], stale: ["USD", "USD+AED"], off: ["USD"], closed: ["USD"], broken: ["USD"]
   })
   assert.deepEqual(requests.sort(), ["GET /broken", "GET /empty", "GET /old", "GET /stale"])
   const saved = JSON.parse(fs.readFileSync(cacheFile("old"), "utf8"))
