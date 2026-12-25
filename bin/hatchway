@@ -96,13 +96,22 @@ confirm() {
   fi
 }
 
+# Whether the link leads to a Hatchway: this one, another, or one that was moved.
+cli_link_is_ours() {
+  [[ -L $cli_link ]] || return 1
+  local target
+  target=$(readlink -m "$cli_link")
+  [[ $target == */bin/hatchway ]] || return 1
+  [[ ! -e $target ]] || jq -e --arg id "$PLUGIN_ID" '.id == $id' "${target%/bin/hatchway}/manifest.json" >/dev/null 2>&1
+}
+
 link_cli() {
   mkdir -p "$HOME/.local/bin"
-  if [[ ! -e $cli_link || -L $cli_link ]]; then
+  if [[ ! -e $cli_link && ! -L $cli_link ]] || cli_link_is_ours; then
     ln -sfn "$self" "$cli_link"
     echo "linked $cli_link"
   else
-    echo "left $cli_link alone; it is not a symlink"
+    echo "left your own $cli_link alone; for this one, run $self"
   fi
 }
 

@@ -66,6 +66,32 @@ test("uninstalling removes the hotkey, also from a hyprland.lua that is a link",
   assert.deepEqual([written(), fs.lstatSync(lua).isSymbolicLink(), fs.readFileSync(dotfile, "utf8").trim()], [false, true, ""])
 })
 
+test("install replaces a hatchway command only if it leads to Hatchway", (t) => {
+  const { home, hatchway } = tempHome(t), link = home + "/.local/bin/hatchway", self = path.join(__dirname, "../bin/hatchway")
+  fs.writeFileSync(home + "/bin/omarchy-shell", '#!/bin/bash\n[[ $2 != ping ]] || echo ok\n', { mode: 0o755 })
+  fs.mkdirSync(path.dirname(link), { recursive: true })
+  for (const [dir, id] of [["copy", "starbay.hatchway"], ["other", "someone.hatchway"]]) {
+    fs.mkdirSync(`${home}/${dir}/bin`, { recursive: true })
+    fs.writeFileSync(`${home}/${dir}/bin/hatchway`, "")
+    fs.writeFileSync(`${home}/${dir}/manifest.json`, JSON.stringify({ id }))
+  }
+  fs.writeFileSync(home + "/tool", "")
+  const install = () => { const r = hatchway("install"); assert.equal(r.status, 0, r.stderr); return r.stdout }
+  for (const target of [null, self, home + "/copy/bin/hatchway", home + "/moved/bin/hatchway"]) {
+    fs.rmSync(link, { force: true })
+    if (target) fs.symlinkSync(target, link)
+    assert.match(install(), /^linked .*\/\.local\/bin\/hatchway$/m, target)
+    assert.equal(fs.readlinkSync(link), fs.realpathSync(self), target)
+  }
+  for (const target of [home + "/other/bin/hatchway", home + "/tool", home + "/gone"]) {
+    fs.rmSync(link, { force: true })
+    fs.symlinkSync(target, link)
+    assert.match(install(), /^left your own /m, target)
+    assert.equal(hatchway("uninstall", "--yes").status, 0)
+    assert.equal(fs.readlinkSync(link), target)
+  }
+})
+
 // Loads Omarchy's binding files, the user's and then the generated one, the way
 // hyprland.lua does, and returns what the launcher's submap binds: [keys, action, flags].
 function submapBinds(t, omarchy, user) {

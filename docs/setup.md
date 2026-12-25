@@ -9,7 +9,8 @@ hatchway setup hyprland                                               # bind Ctr
 hatchway doctor                                                       # check that everything is in place
 ```
 
-Press **Ctrl+Alt+Space**. Omarchy keeps Super+Space for its own menu.
+Press **Ctrl+Alt+Space**. Omarchy keeps Super+Space for its own menu. If `~/.local/bin/hatchway` is already something of
+your own, it stays, and the install says how to run this one.
 
 `hatchway setup hyprland` says what it will change and asks first. It writes `~/.config/hypr/hatchway.lua` and
 adds one `require("hypr.hatchway")` line to `~/.config/hypr/hyprland.lua`. To use another key, edit
