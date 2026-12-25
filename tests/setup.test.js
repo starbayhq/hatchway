@@ -6,7 +6,7 @@ const path = require("node:path")
 const { spawnSync } = require("node:child_process")
 
 // `hatchway setup hyprland`: when it writes, and the file it writes, run against
-// a stand-in for Hyprland's Lua API.
+// a stand-in for Hyprland's Lua API. `hatchway uninstall` takes it out again.
 const noLua = spawnSync("lua", ["-v"]).status !== 0 && "lua is not installed"
 
 function tempHome(t, bindings = "") {
@@ -16,13 +16,15 @@ function tempHome(t, bindings = "") {
   fs.writeFileSync(home + "/.config/hypr/hyprland.lua", "")
   fs.writeFileSync(home + "/.config/hypr/bindings.lua", bindings)
   fs.writeFileSync(home + "/omarchy/default/hypr/bindings/dictation.lua", 'o.bind("ALT + SPACE", "Toggle dictation", "dictation")\n')
-  fs.writeFileSync(home + "/bin/hyprctl", "#!/bin/bash\nexit 0\n", { mode: 0o755 })
+  // Nothing here may reach a running shell or Hyprland.
+  for (const name of ["hyprctl", "omarchy", "omarchy-shell"]) fs.writeFileSync(home + "/bin/" + name, "#!/bin/bash\nexit 0\n", { mode: 0o755 })
   const file = home + "/.config/hypr/hatchway.lua"
+  const hatchway = (...options) => spawnSync(path.join(__dirname, "../bin/hatchway"), options, {
+    env: { HOME: home, XDG_CONFIG_HOME: home + "/.config", OMARCHY_PATH: home + "/omarchy", PATH: home + "/bin:" + process.env.PATH }, encoding: "utf8"
+  })
   return {
-    home, file, written: () => fs.existsSync(file) && fs.readFileSync(file, "utf8"), main: () => fs.readFileSync(home + "/.config/hypr/hyprland.lua", "utf8"),
-    setup: (option = "--yes") => spawnSync(path.join(__dirname, "../bin/hatchway"), ["setup", "hyprland", option], {
-      env: { HOME: home, XDG_CONFIG_HOME: home + "/.config", OMARCHY_PATH: home + "/omarchy", PATH: home + "/bin:" + process.env.PATH }, encoding: "utf8"
-    })
+    home, file, hatchway, written: () => fs.existsSync(file) && fs.readFileSync(file, "utf8"), main: () => fs.readFileSync(home + "/.config/hypr/hyprland.lua", "utf8"),
+    setup: (option = "--yes") => hatchway("setup", "hyprland", option)
   }
 }
 
@@ -52,6 +54,16 @@ test("setup changes nothing while something else still binds the hotkey", (t) =>
     assert.deepEqual([r.status, !!written(), !!main()], free.includes(line) ? [0, true, true] : [1, false, false], line + "\n" + r.stderr)
     if (r.status) assert.match(r.stderr, /already bound:\n.*\/bindings\.lua:/, line)
   }
+})
+
+test("uninstalling removes the hotkey, also from a hyprland.lua that is a link", (t) => {
+  const { home, setup, hatchway, written, main } = tempHome(t), lua = home + "/.config/hypr/hyprland.lua", dotfile = home + "/dotfile.lua"
+  fs.renameSync(lua, dotfile)
+  fs.symlinkSync(dotfile, lua)
+  assert.equal(setup().status, 0)
+  assert.match(main(), /hypr\.hatchway/)
+  assert.equal(hatchway("uninstall", "--yes").status, 0)
+  assert.deepEqual([written(), fs.lstatSync(lua).isSymbolicLink(), fs.readFileSync(dotfile, "utf8").trim()], [false, true, ""])
 })
 
 // Loads Omarchy's binding files, the user's and then the generated one, the way

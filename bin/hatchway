@@ -152,7 +152,7 @@ cmd_uninstall() {
     if ! (( assume_yes )) && ! interactive; then
       echo "kept the hotkey; remove $hypr_dir/hatchway.lua and require(\"hypr.hatchway\") yourself, or pass --yes"
     elif confirm "Remove the hotkey ($hypr_dir/hatchway.lua and its require in hyprland.lua)?" "$assume_yes"; then
-      sed -i -E '/^\s*require\("hypr\.hatchway"\)\s*$/d' "$hypr_dir/hyprland.lua"
+      sed -i --follow-symlinks -E '/^\s*require\("hypr\.hatchway"\)\s*$/d' "$hypr_dir/hyprland.lua"
       rm "$hypr_dir/hatchway.lua" && echo "removed $hypr_dir/hatchway.lua"
       hyprctl reload >/dev/null 2>&1
     fi
