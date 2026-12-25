@@ -502,7 +502,13 @@ function shift(from, duration, sign) {
   const n = duration.n * sign, unit = duration.unit, t = new Date(from.ms), field = Math.floor(n) === n && CALENDAR[unit.symbol]
   // "3 work days from now" would mean business days, which we don't have.
   need(isDate(from) && unit !== WORK_DAY && unit !== WORK_WEEK)
-  if (field) return date(t["set" + field[0]](t["get" + field[0]]() + n * field[1]), from.hasTime)
+  if (field) {
+    const day = t.getDate()
+    t["set" + field[0]](t["get" + field[0]]() + n * field[1])
+    // A month after January 31 is the last of February, not March 3.
+    if (field[0] !== "Date" && t.getDate() < day) t.setDate(0)
+    return date(t.getTime(), from.hasTime)
+  }
   const ms = n * unit.factor * 1000
   return date(from.ms + ms, from.hasTime || ms % DAY !== 0)
 }

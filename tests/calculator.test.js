@@ -120,6 +120,11 @@ test("dates and durations", () => {
     "next friday + 1 day": "Saturday, 24 October 2026", "dec 25,2026 + 1 day": "Saturday, 26 December 2026", "today + 1e17 s": null,
     "days until christmas": "67 days", "christmas - today": "67 days"     // whole days across the DST switch
   })
+  // A month or a year from the last days of a month stays in the month it leads to.
+  check({
+    "jan 31, 2026 + 1 month": "Saturday, 28 February 2026", "31 mar 2026 - 1 month": "Saturday, 28 February 2026", "aug 31, 2026 + 1 month": "Wednesday, 30 September 2026",
+    "2028-02-29 + 1 year": "Wednesday, 28 February 2029", "jan 31, 2026 + 2 months": "Tuesday, 31 March 2026", "1 month ago": "Saturday, 19 September 2026 at 4:06 PM"
+  })
   // What comes round again is the next one, or the last one after "since".
   check({
     "days until 5 jan": "78 days", "days since 25 dec": "298 days", "days since friday": "3 days", "days until 5 jan 2026": "-287 days",
