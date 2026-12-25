@@ -35,6 +35,20 @@ test("old copies go, but never a pinned one or a file another copy still needs",
   assert.equal(C.prune(many, now, "unlimited").entries.length, C.MAX_ENTRIES)
 })
 
+test("a deleted copy is out of sight and can come back for a minute, file and all", () => {
+  const list = C.add(C.add([], text("a"), now - 2000), text("b"), now - 1000).map((e) => ({ ...e, path: "/c/" + e.id }))
+  const gone = C.setDeleted(C.setPinned(list, "a", true), "a", now), ids = (entries) => entries.map((e) => e.id)
+  assert.deepEqual(C.sections(gone, "", "all", now, () => "").map((s) => s.title), ["Today"])
+  assert.deepEqual(ids(C.prune(gone, now + 59000, "P1W").entries), ["b", "a"])
+  const back = C.setDeleted(gone, "a", null)
+  assert.deepEqual([ids(C.prune(back, now + 61000, "P1W").entries), C.sections(back, "", "all", now, () => "")[0].title], [["b", "a"], "Pinned"])
+  const { entries, removed } = C.prune(gone, now + 61000, "P1W")
+  assert.deepEqual([ids(entries), C.orphanedPaths(removed, entries)], [["b"], ["/c/a"]])
+  assert.throws(() => C.setDeleted(entries, "a", null), /gone/)
+  const again = C.add(gone, text("a"), now + 1)
+  assert.deepEqual([ids(again), again[0].copyCount, again[0].pinned, again[0].deletedAt], [["a", "b"], 1, null, undefined], "copied again, it starts over")
+})
+
 test("pinned copies first, then by day, narrowed by type, text or app", () => {
   let list = C.add([], text("yesterday note"), now - DAY)
   list = C.add(list, text("https://a.org"), now - 60000)
@@ -42,6 +56,12 @@ test("pinned copies first, then by day, narrowed by type, text or app", () => {
   const see = (query, filter) => C.sections(list, query, filter, now, () => "").map((s) => [s.title, s.rows.map((r) => r.id)])
   assert.deepEqual(see("", "all"), [["Pinned", ["clipboard:https://a.org"]], ["Today", ["clipboard:today note"]], ["Yesterday", ["clipboard:yesterday note"]]])
   assert.deepEqual([see("", "link").length, see("NOTE", "all").length, see("ghostty", "all").length], [1, 2, 3])
+  assert.deepEqual([see("A.ORG", "all").length, see("a.o.g", "all"), see("(", "all")], [1, [], []], "what you type is no pattern")
+})
+
+test("the details count the words of a text, not those of a file's address", () => {
+  const labels = (t) => C.detail(C.add([], text(t), now)[0]).info.map((r) => r.label).filter((l) => l === "Characters" || l === "Words")
+  assert.deepEqual([labels("two words"), labels("file:///home/u/a%20b.png")], [["Characters", "Words"], []])
 })
 
 test("an app turned off in the settings is known by any spelling of its id", () => {

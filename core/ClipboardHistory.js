@@ -1,7 +1,7 @@
 // Clipboard History: categories, dedup by content hash, retention, sections, the detail pane and actions. Pure logic; the
 // watcher (services/ClipboardWatcher.qml) and the store live in QML.
 
-// A text of 30 KB or more lives in a file, the entry's `path`, and its
+// A text of more than 8 KB lives in a file, the entry's `path`, and its
 // `text` is only the start of it. An image has a `path` and no `text`.
 
 // Search and the list read only this much of each entry. shortcut: a match
@@ -11,6 +11,8 @@ var SEARCH_LIMIT = 8192
 // JSON store without bound.
 var MAX_ENTRIES = 1000
 var DAY = 86400000
+// A deleted entry is only marked for this long, so that Undo still finds its file.
+var UNDO_MS = 60000
 
 var FILTERS = [
   { id: "all", title: "All Types" },
@@ -79,7 +81,7 @@ function isPinned(entry) { return typeof entry.pinned === "number" }
 function add(entries, copy, nowMs, ours) {
   // The start of a long list of files can end halfway one.
   if (copy.path && copy.mime === "text/uri-list") copy.text = copy.text.replace(/[^\n]*$/, "")
-  const old = entries.find((e) => e.hash === copy.hash)
+  const old = entries.find((e) => e.hash === copy.hash && !e.deletedAt)
   const entry = Object.assign({}, old || {
     id: copy.hash, type: copy.type, hash: copy.hash, bytes: copy.bytes,
     source: copy.source, copyCount: 1, createdAt: nowMs, pinned: null, path: copy.path
@@ -88,16 +90,22 @@ function add(entries, copy, nowMs, ours) {
     entry.copyCount++
     entry.source = copy.source || old.source
   }
-  return [entry].concat(entries.filter((e) => e !== old))
+  return [entry].concat(entries.filter((e) => e.hash !== copy.hash))
 }
 
-// Drops unpinned entries older than the retention and past MAX_ENTRIES.
-// Pinned entries are kept.
+// Deletes an entry, or brings it back with `deletedAt` null.
+function setDeleted(entries, id, deletedAt) {
+  if (!entries.some((e) => e.id === id)) throw new Error("This entry is gone")
+  return entries.map((e) => (e.id === id ? Object.assign({}, e, { deletedAt: deletedAt }) : e))
+}
+
+// Drops deleted entries, and unpinned ones older than the retention and past
+// MAX_ENTRIES. Pinned entries are kept.
 function prune(entries, nowMs, duration) {
   const oldest = nowMs - DURATIONS[duration] * DAY, kept = [], removed = []
   let unpinned = 0
   entries.forEach((e) => {
-    const keep = isPinned(e) || (e.updatedAt >= oldest && unpinned++ < MAX_ENTRIES)
+    const keep = e.deletedAt ? nowMs - e.deletedAt < UNDO_MS : isPinned(e) || (e.updatedAt >= oldest && unpinned++ < MAX_ENTRIES)
     if (keep) kept.push(e)
     else removed.push(e)
   })
@@ -120,19 +128,21 @@ function title(entry) {
   return line.length > 200 ? line.slice(0, 200) + "…" : line || "Text"
 }
 
+// `needle` is a RegExp, or null for no search. Lowering the case of every text
+// would take several times as long.
 function matches(entry, needle, filter) {
   if (filter !== "all" && !entry.categories.includes(filter)) return false
-  if (!needle) return true
   const text = entry.type === "image" ? "image" : entry.text.slice(0, SEARCH_LIMIT)
-  return (text + " " + (entry.source?.name || "")).toLowerCase().includes(needle)
+  return !needle || needle.test(text + " " + (entry.source?.name || ""))
 }
 
 // Pinned (in pin order), then Today, Yesterday and Earlier by last copy.
 // `ago` words a time, like "5 min ago".
 function sections(entries, query, filter, nowMs, ago) {
-  const needle = query.trim().toLowerCase(), today = new Date(nowMs).setHours(0, 0, 0, 0)
+  const words = query.trim(), today = new Date(nowMs).setHours(0, 0, 0, 0)
+  const needle = words ? new RegExp(words.replace(/[\\.\[\]{}()*+?^$|]/g, "\\$&"), "i") : null
   const groups = { Pinned: [], Today: [], Yesterday: [], Earlier: [] }
-  entries.filter((e) => matches(e, needle, filter)).forEach((e) => {
+  entries.filter((e) => !e.deletedAt && matches(e, needle, filter)).forEach((e) => {
     groups[isPinned(e) ? "Pinned" : e.updatedAt >= today ? "Today" : e.updatedAt >= today - DAY ? "Yesterday" : "Earlier"].push(e)
   })
   groups.Pinned.sort((a, b) => a.pinned - b.pinned)
@@ -163,7 +173,7 @@ function detail(entry) {
   row("Content type", kindOf(entry).title)
   if (entry.type === "image") row("Image size", formatBytes(entry.bytes))
   else if (entry.path) row("Size", formatBytes(entry.bytes))
-  else {
+  else if (!files.length) {
     row("Characters", text.length)
     row("Words", text.trim().split(/\s+/).length)
   }
@@ -214,5 +224,5 @@ function isDisabledSource(source, disabled) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { MAX_ENTRIES, FILTERS, filePaths, colorHex, categorize, add, prune, orphanedPaths, sections, detail, actionsFor, setPinned, isDisabledSource }
+  module.exports = { MAX_ENTRIES, FILTERS, filePaths, colorHex, categorize, add, setDeleted, prune, orphanedPaths, sections, detail, actionsFor, setPinned, isDisabledSource }
 }

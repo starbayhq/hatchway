@@ -9,6 +9,7 @@ Feature {
   id: history
 
   readonly property var config: history.host.config
+  onConfigChanged: history.prune()
   kinds: ["clipboard"]
   hotkey: "clipboard"
   prefixes: ["clipboard:"]
@@ -33,7 +34,7 @@ Feature {
   function sections(request) { return ClipboardHistory.sections(history.entries, request.query, request.filter, Date.now(), RootSearch.relativeTime) }
 
   function entryFor(id) {
-    var entry = history.entries.find((e) => "clipboard:" + e.id === id)
+    var entry = history.entries.find((e) => "clipboard:" + e.id === id && !e.deletedAt)
     if (!entry) throw new Error("No such clipboard entry")
     return entry
   }
@@ -70,8 +71,10 @@ Feature {
         history.update((entries) => ClipboardHistory.setPinned(entries, e.id, action === "pin"))
         return { toast: { style: "success", title: action === "pin" ? "Pinned" : "Unpinned" } }
       case "delete-entry":
-        history.update((entries) => entries.filter((x) => x.id !== e.id))
-        return { toast: { style: "success", title: "Entry deleted" } }
+        history.update((entries) => ClipboardHistory.setDeleted(entries, e.id, Date.now()))
+        return { toast: { style: "success", title: "Entry deleted", actions: [
+          { id: "undo", title: "Undo", done: "Entry restored", run: () => history.update((entries) => ClipboardHistory.setDeleted(entries, e.id, null)) }
+        ] } }
     }
     throw new Error("Unknown action " + action)
   }
@@ -92,6 +95,8 @@ Feature {
   }
   function pruned(entries) { return ClipboardHistory.prune(entries, Date.now(), history.config.clipboardHistoryDuration) }
   function prune() { if (!store.readOnly && history.pruned(history.entries).removed.length) history.note((entries) => entries) }
+  // Until the deleted ones are off the disk too.
+  Timer { running: history.entries.some((e) => e.deletedAt); interval: 10000; repeat: true; onTriggered: history.prune() }
 
   // Only files inside our clipboard directory, whatever the store says.
   function deleteFiles(paths) {
@@ -160,6 +165,7 @@ Feature {
     id: store
     host: history.host
     document: "clipboard"
-    onLoadedChanged: if (loaded) history.prune()
+    // Later, since `entries` doesn't have them yet.
+    onLoadedChanged: Qt.callLater(history.prune)
   }
 }

@@ -3,8 +3,9 @@ import Quickshell.Io
 import "../core/Schema.js" as Schema
 
 // One of Hatchway's own files (Schema.documents), by name. A change is written
-// at once, the whole file in one step, which takes less than a millisecond. A
-// file that can't be read, or that a later build wrote, is never written over.
+// at once, the whole file in one step, which takes a millisecond, or up to 80
+// for the longest clipboard history. A file that can't be read, or that a later
+// build wrote, is never written over.
 Item {
   id: store
 

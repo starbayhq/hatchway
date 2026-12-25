@@ -82,8 +82,11 @@ Feature {
         emoji.setPinned(symbol, action === "pin")
         return { toast: { style: "success", title: action === "pin" ? "Pinned" : "Unpinned" } }
       case "remove-recent":
+        var used = store.doc.items[symbol]
         store.update(function(doc) { delete doc.items[symbol] })
-        return { toast: { style: "success", title: "Removed from Recently Used" } }
+        return { toast: { style: "success", title: "Removed from Recently Used", actions: [
+          { id: "undo", title: "Undo", done: "Back in Recently Used", run: function() { store.update(function(doc) { doc.items[symbol] = used }) } }
+        ] } }
       case "clear-recent":
         store.update(function(doc) { doc.items = {} })
         return { toast: { style: "success", title: "Recently Used cleared" } }

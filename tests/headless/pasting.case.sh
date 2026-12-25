@@ -101,4 +101,22 @@ whole() { md5sum <"$(newest)"; }
 check_output "the next copy is kept whole" "$(seq 1 4000 | md5sum)" whole
 check_output "and is the only one on disk" "$(basename -- "$(newest)")" ls -A "$data/clipboard"
 
+echo "deleting a copy"
+top='[.rows[] | select(.rowKind != "section")][0].title[:7]'
+open_view builtin:clipboard-history
+check "it is on top" "$top" "1 2 3 4"
+key ctrl+d
+check "Ctrl+D deletes it" "[($top) == \"1 2 3 4\", .toast.title] | join(\" \")" "false Entry deleted"
+key ctrl+t Return
+check "Undo brings it back" "[($top), .toast.title] | join(\" \")" "1 2 3 4 Entry restored"
+check_output "whole" "$(seq 1 4000 | md5sum)" whole
+settle
+key Up ctrl+d
+check "deleted again" "($top) == \"1 2 3 4\"" false
+close_launcher
+deleted=$(jq '.entries[0].deletedAt -= 60000' "$data/db/clipboard.json") && printf '%s\n' "$deleted" >"$data/db/clipboard.json"
+restart_launcher
+check_output "it is gone for good a minute later" "" ls -A "$data/clipboard"
+check_output "from the history too" 0 jq '[.entries[] | select(.deletedAt)] | length' "$data/db/clipboard.json"
+
 exit $headless_fail
