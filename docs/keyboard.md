@@ -80,8 +80,9 @@ while it has the keyboard, so Super+J and Super+K can move through the list. Vol
 power and lid keys still work. A screenshot or recording key of your own counts when its description is “Screenshot”
 or “Screen recording”.
 
-Hatchway gives itself half a second to show the launcher and get the keyboard. If the display is asleep or
-the monitor scale stays out of sync, it closes and leaves your shortcuts available. If they ever stay off
+Hatchway gives itself half a second to show the launcher and get the keyboard. If a sleeping display prevents
+this or the monitor scale stays out of sync, Hatchway closes and leaves your shortcuts available. Unplugging
+the monitor also closes the launcher. Open it again on the remaining display. If shortcuts ever stay off
 after Hatchway has closed, press Super+Esc.
 
 Apps and Omarchy commands that already have a hotkey on your desktop show it in their row.

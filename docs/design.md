@@ -12,6 +12,10 @@ Its window is there from the start, transparent and without the keyboard, so ope
 Hatchway checks Omarchy’s menu again on each opening. If the answers are the same, it can reuse the list it drew
 before you opened it. A new clipboard entry leaves that list alone too.
 
+The hidden draw prepares the visible rows and one color glyph. The first emoji lookup or visit to the
+picker loads the full catalog. If Hatchway stays hidden through the draw, it asks Qt to collect temporary
+objects once. Opening early cancels the rest of that work.
+
 The card waits for the monitor’s size and scale so the first frame is sharp. Hyprland’s shortcuts stay available
 until the card is visible and has the keyboard. If either takes more than half a second, Hatchway closes.
 

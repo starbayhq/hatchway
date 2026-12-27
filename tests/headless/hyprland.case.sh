@@ -51,7 +51,7 @@ swaymsg -q create_output
 until [[ $(swaymsg -t get_outputs | jq length) == 2 ]]; do sleep 0.02; done
 open_launcher
 output HEADLESS-1 disable
-check "closes the launcher that was on it" .opened false
+check "closes the launcher and releases its keyboard on removal" '.opened or .hasKeyboard' false
 check_output "and leaves the submap" default submap
 open_launcher
 check "it opens on the other one" "$works" true,true,true

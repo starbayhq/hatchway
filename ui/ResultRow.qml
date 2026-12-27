@@ -63,6 +63,10 @@ Item {
   readonly property bool isSection: row.rowKind === "section"
   readonly property bool isCalculator: row.rowKind === "calculator"
   readonly property bool isGrid: row.rowKind === "cells"
+  // When a list becomes a grid its old delegates outnumber the taller
+  // lines that fit. Avoid decoding their glyphs before Qt recycles them.
+  readonly property bool gridVisible: row.isGrid && ListView.view
+    && row.y < ListView.view.contentY + ListView.view.height && row.y + row.height > ListView.view.contentY
   readonly property bool isItem: !row.isSection && !row.isCalculator && !row.isGrid
 
   readonly property string needle: row.query.trim()
@@ -104,9 +108,10 @@ Item {
       border.color: row.mark
 
       Text {
+        objectName: "emojiGlyph"
         anchors.centerIn: parent
         textFormat: Text.PlainText
-        text: row.cells[index]?.symbol || ""
+        text: row.gridVisible ? row.cells[index]?.symbol || "" : ""
         font.pixelSize: Math.round(parent.height * 0.5)
       }
     }

@@ -133,10 +133,12 @@ function buildTree(defaultItems, userItems) {
 }
 
 // A menu can give an item a parent other than the one implied by its id.
-// Use the same path for the subtitle, browsing and searching submenus.
-function menuPath(tree, item) {
+// Check each ancestor as we build the path for browsing and searching.
+// A hidden ancestor hides the whole branch. An empty path is a top-level row.
+function menuPath(tree, item, guards) {
   var path = [], parent = item.parent
   while (parent && parent !== "root" && tree.items[parent] && path.indexOf(parent) < 0) {
+    if (isHidden(guards, parent)) return null
     path.unshift(parent)
     parent = tree.items[parent].parent
   }
@@ -145,22 +147,18 @@ function menuPath(tree, item) {
 
 function isHidden(guards, id) { return !!(guards && guards.when) && guards.when[id] === false }
 
-// Like Omarchy, which also hides a menu, or a link to one, with nothing to show in it.
-function isVisible(tree, guards, id) {
-  var seen = {}
-  var current = id
-  while (current && current !== "root" && tree.items[current] && !seen[current]) {
-    seen[current] = true
-    if (isHidden(guards, current)) return false
-    current = tree.items[current].parent
-  }
-  return hasContent(tree, guards, tree.items[id], {})
+function visiblePath(tree, item, guards) {
+  if (!item || isHidden(guards, item.id)) return null
+  var path = menuPath(tree, item, guards)
+  return path && hasContent(tree, guards, item) ? path : null
 }
 
+// Like Omarchy, hide a menu, or a link to one, with nothing to show in it.
 function hasContent(tree, guards, item, seen) {
   if (item.kind === "link") item = tree.items[item.target]
-  if (!item || seen[item.id]) return false
+  if (!item || (seen && seen[item.id])) return false
   if (item.kind === "action" || item.provider) return true
+  if (!seen) seen = Object.create(null)
   seen[item.id] = true
   return (tree.children[item.id] || []).some(function(id) { return !isHidden(guards, id) && hasContent(tree, guards, tree.items[id], seen) })
 }
@@ -223,8 +221,8 @@ function words(value) {
 
 // One menu item as a root-search command, its place in the menu as subtitle.
 // Only the top level shows before you type.
-function candidate(tree, item, guards) {
-  var path = menuPath(tree, item), verb = VERBS[item.parent]
+function candidate(tree, item, guards, path) {
+  var verb = VERBS[item.parent]
   var place = path.map(function(id) { return tree.items[id].label }).concat(verb || []).join(" › ")
   var keywords = item.aliases.map(words).filter(function(k) { return k })
   if (item.title && item.title !== item.label) keywords.push(item.title)
@@ -257,11 +255,15 @@ function candidates(tree, guards, providerRows, hotkeys) {
   var out = []
   for (var i = 0; i < tree.order.length; i++) {
     var item = tree.items[tree.order[i]]
-    if (isVisible(tree, guards, item.id)) out.push(candidate(tree, item, guards))
+    var path = visiblePath(tree, item, guards)
+    if (path) out.push(candidate(tree, item, guards, path))
   }
   for (var menuId in providerRows || {}) {
-    if (!tree.items[menuId] || !isVisible(tree, guards, menuId)) continue
-    for (var j = 0; j < providerRows[menuId].length; j++) out.push(candidate(tree, providerRows[menuId][j], guards))
+    if (!visiblePath(tree, tree.items[menuId], guards)) continue
+    for (var j = 0; j < providerRows[menuId].length; j++) {
+      var row = providerRows[menuId][j]
+      out.push(candidate(tree, row, guards, menuPath(tree, row)))
+    }
   }
   if (hotkeys) out.forEach(function(c) { c.hotkey = hotkeys[c.action] })
   return out

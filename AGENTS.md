@@ -89,13 +89,18 @@ tests/headless.sh [case…]     # the real launcher with real keys, mouse and cl
 tests/performance.sh          # same sandbox, Hatchway and Omarchy's menu, see docs/performance.md
 tests/performance.sh --stress # 120 reopenings with the same searches and checks on result order
 tests/performance.sh --stress-apps # repeat through the Applications shortcut
+tests/performance.sh --mixed  # 20 rounds through six features in a single shell
+tests/performance.sh --memory # measure the cost of loading Hatchway alongside Omarchy’s menu
+tests/performance.sh --check  # compare search, latency and memory with 0.1.8 from local Git history
+tests/release.sh              # local preflight against origin/main, including the headless and performance checks
 mise x act@latest -- act push # run .github/workflows/ci.yml locally in Docker (.actrc picks the image)
 omarchy plugin validate .
 
 bin/hatchway install          # link this checkout into ~/.config/omarchy/plugins, enable it, link the CLI into ~/.local/bin
 hatchway reload               # pick up QML/JS edits
 hatchway dev                  # reload on every save (needs inotifywait)
-tests/smoke.sh                # live doctor, IPC and toggle latency (<100 ms). Start with Hatchway closed and the display awake. Never types.
+tests/smoke.sh --status       # read the live layer, monitor scale, power, keyboard request and submap without opening
+tests/smoke.sh                # live doctor, IPC, toggles (<100 ms) and focus return. Start with Hatchway closed and the display awake. Never types.
 hatchway call <method> [json] # any backend method; system.info lists them
 qs log -n -p "$OMARCHY_PATH/shell" -t 50    # shell log; our lines start with [hatchway]
 ```
@@ -140,16 +145,18 @@ Check each of these on the machine instead of assuming it; Omarchy changes often
 
 The headless cases use Omarchy 4.6.3’s shell on Quickshell 0.3.2 with a simulated Hyprland. Check compositor behavior on a real desktop too.
 
-- **Search and memory.** Tests cover reopening during a menu check, changing aliases and filters, keeping guesses off Enter, swapped initials and matching before and after indexing. They check that stale indexes, snippet text and image previews are released. The [performance tests](docs/performance.md) compare both menus and track memory, latency and result order over 3,000 edits each in All and Applications.
+- **Search and memory.** Tests cover reopening during a menu check, changing aliases and filters, keeping guesses off Enter, swapped initials and matching before and after indexing. They check that stale indexes, snippet text and image previews are released. The [performance tests](docs/performance.md) compare both menus and check All, Applications and mixed use against 0.1.8. They also compare memory added to a running menu before the first opening and after repeated searches.
 - **Windows and keys.** Tests cover ambiguous desktop entries, delayed lookups, reopening during focus retries, failed restores and windows appearing during Close All. Shortcut checks include layout, default app, runtime and Lua changes, failed reads and reopening during a refresh. Direct hotkeys work across views and after hiding.
-- **Interface.** Cases cover held row numbers, clicks beside popups and emoji, accessible field names, selection after resizing, sleep and wake, stale display scales and recovery.
-- **Clipboard, snippets and emoji.** Checks include interrupted pastes, overlapping Undo deadlines, retention after unpinning, file lists, long entries, failed pins, new copies during search and phrases spanning a copy and its app name. Others cover snippet drafts, failed saves, ranking without rereading long text, emoji ties, missing pins, skin tones, keywords and About text.
+- **Interface.** Cases cover held row numbers, clicks beside popups and emoji, accessible field names, selection after resizing, sleep and wake, stale display scales and dropping keyboard focus when a monitor disappears.
+- **Clipboard, snippets and emoji.** Checks include interrupted pastes, overlapping Undo deadlines, retention after unpinning, file lists, long entries, failed pins, new copies during search and phrases spanning a copy and its app name. Others cover snippet drafts, failed saves, ranking without rereading long text, first emoji lookups, paging through the grid, ties, missing pins, skin tones, keywords and About text.
 - **Files and scripts.** Cases cover changing folders during search, large directories, holding Trash and reopening during temporary list cleanup. They also cover interrupted scans, linked scripts, header limits, invalid headers, failed runs, overlapping inline refreshes and copying and rerunning completed scripts.
 - **Calculator and web.** Tests check rounding, clock changes, time zones, cached rates, invalid ports and quicklinks that ask for text.
 - **Settings and CLI.** Tests cover damaged and older files, Undo across edits, failed installs and rescans, detecting a stale plugin after reload, cancelled removal and unreadable Lua files.
 
 Earlier live checks on Hyprland 0.57.2 at 1.6× covered immediate reopen and restoring focus and the default submap.
 With the display asleep, an opening without keyboard focus cancelled and left Hyprland's shortcuts available.
+A nested Hyprland session covered removing the launcher’s output and reopening on another, including 1.5× and 1.6× scaling.
+CI checks version changes across the whole push or pull request. The [local release check](docs/performance.md#before-a-release) also runs the Omarchy-only cases.
 
 T3 Code can pick up Hatchway’s project icon from a fresh checkout in either color scheme.
 

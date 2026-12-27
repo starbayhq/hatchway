@@ -27,23 +27,35 @@ Feature {
     }
   })
 
-  property var list: []
-  readonly property var positions: Emoji.positions(emoji.list)
+  // A direct lookup over IPC can come before the first visit to the grid.
+  // Read the bundled list once, synchronously, on whichever comes first.
+  property var catalog: null
+  function loadCatalog() {
+    if (!emoji.catalog) {
+      var list = Emoji.parse(file.text()).list
+      file.path = ""
+      emoji.catalog = { list: list, positions: Emoji.positions(list) }
+    }
+    return emoji.catalog
+  }
+
   readonly property var history: store.loaded ? store.doc : { items: {}, pinned: [], skinTone: "none" }
 
   function sections(request) {
+    var data = emoji.loadCatalog()
     var doc = emoji.history, now = Date.now() / 1000
     var scores = Object.create(null), recent = Object.keys(doc.items)
     recent.forEach(function(s) { scores[s] = Frecency.score(doc.items[s].anchor, now) })
     recent.sort(function(a, b) { return scores[b] - scores[a] })
-    return Emoji.sections(emoji.list, request.query, {
+    return Emoji.sections(data.list, request.query, {
       pinned: doc.pinned, recent: recent, tone: doc.skinTone, filter: request.filter,
-      positions: emoji.positions, hits: Matcher.hits(emoji.list, request.query)
+      positions: data.positions, hits: Matcher.hits(data.list, request.query)
     })
   }
 
   function entryFor(id) {
-    var entry = emoji.list[emoji.positions[id.slice("emoji:".length)]]
+    var data = emoji.loadCatalog()
+    var entry = data.list[data.positions[id.slice("emoji:".length)]]
     if (!entry) throw new Error("Unknown emoji " + id.slice("emoji:".length))
     return entry
   }
@@ -108,12 +120,11 @@ Feature {
   Store { id: store; host: emoji.host; document: "emoji"; onReloaded: emoji.host.rowsChanged("emoji") }
 
   FileView {
+    id: file
     path: decodeURIComponent(Qt.resolvedUrl("../data/emoji.json").toString().replace(/^file:\/\//, ""))
+    preload: false
+    blockLoading: true
     printErrors: false
-    onLoaded: {
-      emoji.list = Emoji.parse(text()).list
-      path = ""  // The bundled data loads once. Release the file contents.
-    }
     onLoadFailed: console.error("[hatchway] could not read " + path)
   }
 

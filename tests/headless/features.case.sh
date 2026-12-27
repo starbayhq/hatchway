@@ -6,6 +6,8 @@
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
 
 before_launch() {
+  # No catalog is available until after startup.
+  mv "$HEADLESS_DIR/plugin/data/emoji.json" "$HEADLESS_DIR/emoji.json"
   local config=$HEADLESS_DIR/home/.config/hatchway theme=$HEADLESS_DIR/home/.local/state/omarchy/current/theme
   mkdir -p "$config/script-commands"
   printf '#!/bin/bash\n# @raycast.schemaVersion 1\n# @raycast.title Hello\n# @raycast.mode compact\necho hi\n' >"$config/script-commands/hello.sh"
@@ -22,6 +24,12 @@ before_launch() {
   printf '#!/bin/bash\ngrim -g "240,60 800x680" "$HEADLESS_DIR/capture.part" && mv "$HEADLESS_DIR/capture.part" "$HEADLESS_DIR/capture.png"\n' >"$HEADLESS_DIR/fakebin/omarchy-capture-screenshot"
 }
 start_session 1280x800 1
+
+mv "$HEADLESS_DIR/emoji.json" "$HEADLESS_DIR/plugin/data/emoji.json"
+emoji_name() { call emojiPicker.get '{"symbol":"🥑"}' | jq -r .data.title; }
+check_output "a direct lookup loads emoji before visiting the picker" Avocado emoji_name
+rm "$HEADLESS_DIR/plugin/data/emoji.json"
+check_output "the picker keeps its catalog after the first lookup" Avocado emoji_name
 
 echo "reopening"
 open_launcher

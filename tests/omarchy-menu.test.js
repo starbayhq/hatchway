@@ -48,6 +48,14 @@ test("the bar's panels fill in for what the menu lacks, and everyday words find 
   assert.deepEqual([row("update.hardware.wifi")[0].place, row("update.hardware.wifi")[0].keywords], ["Restart", ["Restart WiFi"]])
 })
 
+test("a parent cycle ends the path and a hidden ancestor still hides its actions", () => {
+  const tree = treeOf('{"one":{"parent":"two"},"two":{"parent":"one"},"run":{"parent":"one","action":"x"}}')
+  const rows = M.candidates(tree)
+  assert.deepEqual(rows.map(c => c.menuId), ["one", "two", "run"])
+  assert.deepEqual(rows[2].menuPath, ["two", "one"])
+  assert.deepEqual(M.candidates(tree, { when: { two: false } }), [])
+})
+
 test("a menu without anything to show is hidden, and so is a link to it", () => {
   const tree = treeOf(`{"tools":{"label":"Tools"},"tools.deep":{"label":"Deep"},"tools.deep.gone":{"label":"Gone","action":"x","when":"false"},"to.tools":{"label":"To Tools","target":"tools"},
     "font":{"label":"Font","provider":"fonts"},"to.font":{"label":"To Font","target":"font"},"loop":{"label":"Loop"},"loop.again":{"label":"Again","target":"loop"}}`)

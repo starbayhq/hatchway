@@ -1,4 +1,18 @@
-# Comparing the launchers
+# Performance and release checks
+
+## Before a release
+
+Run `tests/release.sh` from the development checkout on an idle Omarchy machine. It checks the changes since
+the local `origin/main`, validates the plugin, runs the unit, offscreen QML and headless suites, profiles memory
+and compares performance with 0.1.8. Set `HATCHWAY_RELEASE_BASE` to choose another local commit for the
+version check. That setting leaves the performance baseline pinned. Both commits must be available locally.
+
+The script prints the location of its private reports under the user cache. It runs the GUI tests one at
+a time, limits each stage and fails on skipped tests. It never opens the desktop launcher or pushes changes.
+On GitHub, CI runs the portable tests and checks shell syntax. A push to main or a pull request that changes
+the plugin must raise the version in both `manifest.json` and `Backend.qml` relative to its base.
+
+## Comparing the launchers
 
 Run `tests/performance.sh` on an idle Omarchy machine with the [headless test tools](../AGENTS.md#commands).
 It prints one JSON record per launcher. Record the Omarchy and Quickshell versions alongside the results.
@@ -21,6 +35,18 @@ Each keeps its own search, presentation and result limits.
 
 The timings describe the sandbox with software rendering. They exclude the desktop shortcut, display scanout
 and the rest of a running desktop shell.
+
+## What Hatchway adds
+
+`tests/performance.sh --memory` opens Omarchy’s menu, searches for Firefox and closes the menu to warm the
+renderer and app library. With that menu still loaded, it measures the private shell (`resident`), loads
+Hatchway into the same process and measures again after its hidden draw (`beforeOpen`). It checks that
+the launcher prepared rows while staying hidden and leaving the keyboard free. It then runs the opening
+and typing test and measures once more after the idle interval.
+
+`addedBeforeOpen` and `addedAfterUse` subtract the resident reading from each of those two measurements.
+These are estimates of the extra memory in this shell, including the launcher surface and Qt allocations.
+They exclude helper processes. Shared pages and garbage collection can move the readings between runs.
 
 ## Sustained use
 
@@ -47,3 +73,42 @@ tests/performance.sh --stress-apps | jq -c '
 
 To compare checkouts, run the same benchmark twice, setting `HEADLESS_SOURCE` to each checkout in turn.
 Keep the benchmark and the installed menu fixed.
+
+`tests/performance.sh --mixed` keeps one shell running for 20 rounds. In each round it finds Firefox, an emoji,
+a snippet and a new file. A script reads the file, and the test copies its output and finds that round’s text
+in Clipboard History. It samples memory every four rounds and again a second after the last close.
+
+## Regression checks
+
+`tests/performance.sh --check` runs the resident menu profile, All, Applications and the mixed workload
+against the local Git archive of 0.1.8 (`8980e24`) and the checkout using the same test harness.
+It prints one JSON record per paired trial.
+The selected item and ordered row IDs must agree on every search prefix and clear. A wrong result, missing
+sample or missed 100 ms limit fails the command immediately.
+
+| Measurement | Budget |
+| --- | --- |
+| First opening and 95th percentile of reopens (20 in the profile, 120 in each search workload) | Each at most 100 ms |
+| Median of six 20-opening batches’ 95th percentiles | Up to 17 ms above baseline, one frame at 60 Hz |
+| Median and 95th percentile query time | Increase of at most 25% or 0.25 ms, whichever is larger |
+| CPU during five seconds hidden | Up to two additional clock ticks |
+| Anonymous memory added to the resident menu before the first opening and at rest after 20 rounds | Up to 16 MiB above baseline at each stage |
+| Anonymous memory before opening, during use and after closing | Up to 16 MiB above baseline at each stage |
+
+The resident menu profile checks the hidden list is ready, then compares `addedBeforeOpen` and
+`addedAfterUse` from the same measurements as `--memory`. The release check saves the passing checkout
+profile in `memory.log`. The mixed workload checks memory and results. The two search workloads also
+check query timing and idle CPU.
+The measurement during use is the median of the last three samples. If a relative budget is exceeded,
+the test repeats that workload in reverse order. Two failing pairs stop the check. If the second pair
+passes, a third decides. Each record reports `pass`, `repeat` or `fail` and lists any exceeded budgets.
+
+## On a real desktop
+
+`tests/smoke.sh --status` reads the current state without changing it. It checks the mapped layer against its
+monitor’s scale and rotation, the keyboard request and the active submap. Use it with the display awake or
+asleep, or after changing monitors. A hidden launcher must leave the keyboard and shortcuts available.
+
+Run `tests/smoke.sh` without arguments only on an idle, awake desktop with Hatchway closed. It opens and
+closes the launcher five times and verifies that focus and the default submap return. It never types,
+changes display settings or puts the screen to sleep.

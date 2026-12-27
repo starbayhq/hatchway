@@ -111,6 +111,6 @@ Item {
     printErrors: false
     onFileChanged: reload()
     onLoaded: source.userItems = source.parse(text(), path)
-    onLoadFailed: source.userItems = []
+    onLoadFailed: if (source.userItems.length) source.userItems = []
   }
 }

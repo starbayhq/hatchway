@@ -69,7 +69,8 @@ PanelWindow {
   // The window is active while Hyprland gives it the keyboard. Hiding drops
   // the keyboard request, and this turns false once Hyprland has moved the
   // keyboard elsewhere: the earliest moment another window can take focus.
-  readonly property bool hasKeyboard: card.Window.active
+  // Qt can leave a destroyed surface active when its output disappears.
+  readonly property bool hasKeyboard: card.Window.active && Quickshell.screens.indexOf(window.pinnedScreen) >= 0
   // Reopened within some 30 ms, ask for the keyboard only once Qt has seen it go.
   // When it goes and comes back in one turn of the event loop, Qt compares with
   // a change still in its queue and ends up without it (QWaylandDisplay::
@@ -106,6 +107,9 @@ PanelWindow {
   Component.onDestruction: if (window.ownsSubmap) window.setSubmap("reset")
   onShownChanged: {
     if (window.shown) {
+      // An early opening takes the place of the hidden draw.
+      warmUp.cancelled = true
+      warmUp.drawing = false
       if (window.usingHyprland) focusTimeout.restart()
       window.mapOnFocusedScreen()
       // The first scale change can predate Hyprland's monitor list.
@@ -149,18 +153,31 @@ PanelWindow {
     property: "opacity"
     value: window.contentRevealed ? 1 : warmUp.drawing ? 0.002 : 0
   }
-  // Draws the list once after starting, too faint to see, so that the first
-  // opening finds its text and icons ready.
+  // Warm the color glyph renderer without reading the emoji catalog.
+  Text {
+    anchors.centerIn: parent
+    textFormat: Text.PlainText
+    text: warmUp.drawing ? "😀" : ""
+    font.pixelSize: Look.px(36)
+  }
+  // Draw the list once, too faint to see, so the first opening finds its
+  // text and icons ready. Leave the live rows in place for that opening.
   Timer {
     id: warmUp
+    property bool cancelled: false
     property bool drawing: false
     interval: warmUp.drawing ? 300 : 100
-    running: window.backend.ready
+    running: window.backend.ready && !warmUp.cancelled
     onTriggered: {
-      warmUp.drawing = !warmUp.drawing && !window.shown
-      if (!warmUp.drawing) return
-      session.rebuild(true)
-      warmUp.restart()
+      warmUp.drawing = !warmUp.drawing
+      if (warmUp.drawing) {
+        session.rebuild(true)
+        warmUp.restart()
+      } else {
+        // The menu build and first draw leave temporary objects in the
+        // shared shell. Collect once, only if we stayed hidden throughout.
+        gc()
+      }
     }
   }
 
@@ -278,9 +295,9 @@ PanelWindow {
         clip: true
         model: session.rows
         reuseItems: true
-        // Off-screen emoji lines still decode their color glyphs, which is
-        // most of what opening the picker costs (~100 ms); build only visible lines.
-        cacheBuffer: session.grid ? 0 : 320
+        // Keep two ordinary rows in reserve. Emoji lines decode color
+        // glyphs, so don't prefetch them.
+        cacheBuffer: session.grid ? 0 : Look.px(84)
         boundsBehavior: Flickable.StopAtBounds
         // After a resize, Enter should still act on a visible row.
         onHeightChanged: if (session.shown) Qt.callLater(function() {

@@ -7,6 +7,16 @@ type_text "emoji"
 check "the picker is first" .selected.itemId builtin:emoji-picker
 wtype -M ctrl -P 1 -s 950 -p 1 -m ctrl
 check "holding a row number opens only that result" '[.opened,.view] | join("|")' "true|emoji"
+selected_glyph() {
+  items emojiGlyph | jq -r --arg symbol "$(state '.selected.itemId | sub("^emoji:"; "")')" 'any(.[]; .visible and .text == $symbol)'
+}
+check_output "the first grid selection has a glyph" true selected_glyph
+key Page_Down
+check "paging moves past the initial grid" '.selectedIndex >= 8 and .rows[.selectedIndex].rect != null' true
+check_output "a newly visible line draws the selected glyph" true selected_glyph
+key Page_Up
+check "paging back reveals the first grid row" '.selectedIndex == 1 and .rows[1].rect != null' true
+check_output "its glyph comes back too" true selected_glyph
 close_launcher
 open_view builtin:emoji-picker
 type_text avocado

@@ -14,6 +14,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A push can include both the code and a separate release commit.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -21,14 +24,14 @@ jobs:
 
       # Glob, not a directory: Node 24 doesn't expand `node --test tests/`.
       # The live Omarchy menu test skips itself when Omarchy isn't installed.
-      - name: Unit tests
+      - name: Unit tests and release checks
+        env:
+          HATCHWAY_RELEASE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node --test tests/*.test.js
 
       - name: Shell syntax
         run: |
-          for script in bin/hatchway tests/*.sh tests/headless/*.sh; do
+          shopt -s globstar
+          for script in bin/hatchway tests/**/*.sh; do
             bash -n "$script"
           done
-
-      - name: Plugin manifest is valid JSON
-        run: node -e 'JSON.parse(require("fs").readFileSync("manifest.json", "utf8"))'

@@ -132,7 +132,7 @@ it off. [More about privacy →](docs/settings.md#privacy)
 | [Script commands](docs/script-commands.md) | Turn your scripts into commands |
 | [Settings](docs/settings.md) | Edit the settings file, use the command line and read about privacy |
 | [Design](docs/design.md) | See why it works this way |
-| [Performance](docs/performance.md) | Compare the two menus and check memory and result order during repeated searches |
+| [Performance and release checks](docs/performance.md) | Compare the menus, profile memory and check for regressions before a release |
 | [Development](AGENTS.md) | Run the tests, find your way in the code and add a feature |
 
 ## Part of Starbay

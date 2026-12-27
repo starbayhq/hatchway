@@ -12,6 +12,12 @@ before_launch() {
   if [[ $menu == Omarchy ]]; then
     cp -L -- "$headless_omarchy"/shell/plugins/menu/{Menu.qml,MenuModel.js,manifest.json} "$HEADLESS_DIR/plugin/" || die "missing Omarchy menu"
     sed -i 's/starbay\.hatchway/omarchy.menu/g; s/Launcher\.qml/Menu.qml/g' "$shell/shell.qml" || die "cannot select menu"
+  elif [[ $profile ]]; then
+    cp -L -- "$headless_omarchy/shell/plugins/menu/Menu.qml" "$shell/plugins/menu/" || die "missing Omarchy menu"
+    sed -i '/^    id: pluginLoader$/a\    active: false
+      /Probe { id: probe/s/loader: pluginLoader/loader: pluginLoader; resident: stockLoader/
+      /^  id: harness$/a\  Loader { id: stockLoader; source: "plugins/menu/Menu.qml"; onLoaded: item.shell = shellApi }' \
+      "$shell/shell.qml" || die "cannot prepare resident menu"
   fi
 
   # Keep the installed menu's labels, hierarchy and guards. Give every
@@ -43,6 +49,7 @@ memory() {
 
 measure() (
   local menu=$1 rounds=$2 pid proc start end tick idle initial=null i word prefix items check=false last=shutdown
+  local profile=${3:-} resident=null order_file=${4:-}
   local -a prefixes=()
   start_session
   if [[ $menu == "Hatchway Applications" ]]; then
@@ -52,9 +59,22 @@ measure() (
   items=$(jq '(.items // .) | length' "$HEADLESS_DIR/omarchy/default/omarchy/omarchy-menu.jsonc") || die "missing menu"
   pid=$(session_shell_pid) || die "could not find the private shell"
   proc=/proc/$pid
-  if ((rounds > 20)); then
+  if [[ $profile ]]; then
+    # Warm Qt, the renderer, the menu and the shared app library first.
+    open_launcher
+    request '{"op":"query","text":"firefox"}' | jq -e '.queryMs >= 0' >/dev/null || die "resident menu failed"
+    close_launcher
+    sleep 1
+    resident=$(memory "$proc") || die "missing resident memory counters"
+    [[ $(request '{"op":"load"}') == true ]] || die "could not start Hatchway beside Omarchy"
+    wait_ready || die "Hatchway did not settle"
+    [[ $(session_shell_pid) == "$pid" ]] || die "shell restarted during profiling"
+  fi
+  if ((rounds > 20)) || [[ $profile ]]; then
     # Let the hidden window finish its first draw before sampling.
     sleep 1
+    state -e '.ready and .rows > 0 and (.opened or .hasKeyboard or .contentRevealed | not)' >/dev/null ||
+      die "Hatchway did not prepare its list while hidden"
     initial=$(memory "$proc") || die "missing memory counters"
   fi
 
@@ -85,7 +105,11 @@ measure() (
   sleep 5
   end=$(awk '{print $14 + $15}' "$proc/stat") || die "missing CPU counter"
   idle=$(memory "$proc") || die "missing memory counters"
+  if [[ $order_file ]]; then
+    request '{"op":"orders"}' | jq -ce 'select(length == 23)' >"$order_file" || die "missing result order"
+  fi
   jq -sce --arg menu "$menu" --argjson items "$items" --argjson batch "$((1 + ${#prefixes[@]}))" \
+    --argjson resident "$resident" \
     --argjson rounds "$rounds" --slurpfile memory "$HEADLESS_DIR/memory" \
     --argjson ticks "$((end - start))" --argjson hz "$tick" --argjson idle "$idle" --argjson initial "$initial" '
     def stats: sort | {n:length, median:((.[(length-1)/2|floor] + .[length/2|floor])/2), p95:.[(length*0.95|ceil)-1]}
@@ -96,14 +120,56 @@ measure() (
     {menu:$menu, apps:.[0].apps, menuItems:$items, firstOpenMs:.[0].openMs,
      idleSeconds:5, cpuMs:($ticks*1000/$hz), tickMs:(1000/$hz)} + $idle +
     (.[$batch:] | times) +
-    (if $rounds > 20 then {beforeOpen:$initial, samples:[range(0; $memory | length) as $i |
+    (if $resident then
+       def added: {pssKiB:(.pssKiB - $resident.pssKiB), anonKiB:(.anonKiB - $resident.anonKiB)};
+       {resident:$resident, beforeOpen:$initial, addedBeforeOpen:($initial|added), addedAfterUse:($idle|added)}
+     elif $rounds > 20 then {beforeOpen:$initial, samples:[range(0; $memory | length) as $i |
       {round:(($i+1)*20)} + $memory[$i] + (.[$batch*(1+$i*20):$batch*(21+$i*20)] | times)]}
      else {} end)' "$HEADLESS_DIR/times" || die "incomplete or incorrect results"
 )
 
+. "$headless_here/../performance/mixed.sh"
+
+# Replay both revisions with the same harness, applications and installed
+# menu. No checkout switches or live shell changes, even in a linked plugin.
+compare_release() (
+  local revision=8980e242870eaa477d9189ee0b2eb3ae0c2fe386  # 0.1.8
+  local dir menu side trial source=${HEADLESS_SOURCE:-$headless_repo}
+  local -a pair
+  umask 077
+  dir=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/hatchway-compare.XXXXXXXX") || die "cannot create private cache"
+  trap 'rm -rf -- "$dir"' EXIT
+  mkdir "$dir/release" || die "cannot prepare comparison"
+  GIT_NO_LAZY_FETCH=1 git -C "$headless_repo" archive "$revision" | tar -C "$dir/release" -xf - ||
+    die "the 0.1.8 commit is required locally for --check"
+  for menu in "Hatchway Memory" Hatchway "Hatchway Applications" "Hatchway Mixed"; do
+    for trial in 1 2 3; do
+      pair=(baseline current)
+      if ((trial == 2)); then pair=(current baseline); fi
+      for side in "${pair[@]}"; do
+        if [[ $side == baseline ]]; then HEADLESS_SOURCE=$dir/release; else HEADLESS_SOURCE=$source; fi
+        echo "$menu ($side, trial $trial)" >&2
+        if [[ $menu == "Hatchway Memory" ]]; then
+          measure "$menu" 20 profile >"$dir/$side" || die "memory profile failed"
+        elif [[ $menu == "Hatchway Mixed" ]]; then
+          mixed >"$dir/$side" || die "mixed workload failed"
+        else
+          measure "$menu" 120 "" "$dir/$side.orders" >"$dir/$side" || die "stress run failed"
+        fi
+      done
+      node "$headless_here/../performance/check.js" "$dir/baseline" "$dir/current" "$trial" && break
+      [[ $? == 2 ]] || exit 1
+    done
+  done
+)
+
+if [[ ${1:-} == --check ]] && why=$(headless_missing); then die "$why"; fi
 case "${1:-}" in
   "") measure Hatchway 20 && measure Omarchy 20 ;;
   --stress) measure Hatchway 120 ;;
   --stress-apps) measure "Hatchway Applications" 120 ;;
-  *) echo "usage: tests/performance.sh [--stress|--stress-apps]" >&2; exit 2 ;;
+  --memory) measure Hatchway 20 profile ;;
+  --mixed) mixed ;;
+  --check) compare_release ;;
+  *) echo "usage: tests/performance.sh [--stress|--stress-apps|--memory|--mixed|--check]" >&2; exit 2 ;;
 esac

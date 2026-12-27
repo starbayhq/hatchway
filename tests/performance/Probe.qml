@@ -7,8 +7,10 @@ Item {
   id: probe
   required property var host
   required property var loader
-  readonly property var menu: loader.item
-  readonly property bool stock: host.pluginId === "omarchy.menu"
+  // The memory test loads Hatchway into a shell already running Omarchy's menu.
+  property var resident: null
+  readonly property var menu: loader.active ? loader.item : resident?.item
+  readonly property bool stock: host.pluginId === "omarchy.menu" || !loader.active
   property bool applicationsOnly: false
   property var panel: null
   readonly property bool keyboard: !!panel && panel.contentItem.Window.active
@@ -70,10 +72,16 @@ Item {
   }
 
   function answer(request) {
-    if (loader.status === Loader.Error) return { error: "Menu failed to load" }
+    if (loader.status === Loader.Error || resident?.status === Loader.Error) return { error: "Menu failed to load" }
     if (!menu) return { loaded: false }
     switch (request.op) {
       case "state": return state()
+      case "load":
+        if (!resident || loader.active || menu.opened || keyboard) return false
+        panel = null
+        loader.active = true
+        return true
+      case "orders": return orders
       case "applicationsOnly": applicationsOnly = true; return true
       case "show":
         openMs = 0
