@@ -21,13 +21,13 @@ var SETTINGS = [
   { key: "rootFilter", glyph: "\uf0c9", section: "Search", type: "toggle", title: "Filter Button", about: "All, Applications or Commands", keywords: ["dropdown"] },
   { key: "webSearches", glyph: "\uf0ac", section: "Search", type: "picks", title: "Search Engines", about: "The first one is on top", keywords: ["web", "google", "browser", "fallback"] },
   { key: "logbookUrl", glyph: "\uf02d", section: "Search", type: "address", title: "Logbook Address", about: "Add to Logbook from search or Clipboard History",
-    hint: "Sign in to Logbook in your default browser, then paste its address here. Clear it to turn off.", keywords: ["notes", "draft", "starbay"] },
+    hint: "Sign in to Logbook in your default browser, then paste its address here. Clear it to turn off.", keywords: ["notes", "draft", "starbay", "logbook setup", "logbook server"] },
 
-  { key: "clipboardHistory", glyph: "\uf0ea", section: "Clipboard History", type: "toggle", title: "Record Copies", about: "What you copied before stays when this is off", keywords: ["clipboard", "privacy"] },
+  { key: "clipboardHistory", glyph: "\uf0ea", section: "Clipboard History", type: "toggle", title: "Record Copies", about: "What you copied before stays when this is off", keywords: ["clipboard", "privacy", "clipboard recording"] },
   { key: "clipboardHistoryDuration", glyph: "\uf017", section: "Clipboard History", type: "choice", title: "Keep Copies For", about: "Pinned ones stay",
-    titles: { P1D: "1 Day", P1W: "1 Week", P1M: "1 Month", P3M: "3 Months", P6M: "6 Months", P1Y: "1 Year", unlimited: "No Limit" }, keywords: ["clipboard", "duration"] },
+    titles: { P1D: "1 Day", P1W: "1 Week", P1M: "1 Month", P3M: "3 Months", P6M: "6 Months", P1Y: "1 Year", unlimited: "No Limit" }, keywords: ["clipboard", "duration", "clipboard retention", "clipboard duration", "expiry"] },
   { key: "clipboardDisabledApplications", glyph: "\uf023", section: "Clipboard History", type: "list", title: "Private Apps", about: "Copies from these are never recorded", noun: "App",
-    hint: "The app's window class, such as org.keepassxc.KeePassXC.", keywords: ["clipboard", "password", "ignore", "disabled applications"] },
+    hint: "The app's window class, such as org.keepassxc.KeePassXC.", keywords: ["clipboard", "password", "ignore", "disabled applications", "excluded apps", "clipboard exclusions"] },
 
   { key: "fileSearchScopes", glyph: "\uf07b", section: "File Search", type: "list", title: "Folders to Search", about: "With everything inside them", noun: "Folder",
     hint: "It starts with ~ or /, such as ~/Projects.", keywords: ["files", "scopes", "directories"] },
@@ -43,7 +43,24 @@ var SETTINGS = [
   { key: "workHoursPerDay", glyph: "\uf0b1", section: "Calculator", type: "number", title: "Work Day", about: "For “40 hours in work days”", unit: "hours", min: 1, max: 24, keywords: ["hours", "calculator"] },
   { key: "remToPxRate", glyph: "\uf031", section: "Calculator", type: "number", title: "Rem Size", about: "For “2 rem to px”", unit: "pixels", min: 1, max: 1000, keywords: ["css", "px", "calculator"] }
 ]
-SETTINGS.forEach((s) => { if (s.titles) s.values = Object.keys(s.titles) })
+// Only exact names and phrases in root search. A single keyword like
+// "network" is useful inside Settings but shouldn't suggest Exchange Rates.
+var shortcuts = Object.create(null)
+SETTINGS.forEach((s) => {
+  if (s.titles) s.values = Object.keys(s.titles)
+  shortcuts[s.title.toLowerCase()] = s.key
+  s.keywords.forEach((k) => { if (k.includes(" ")) shortcuts[k] = s.key })
+  shortcuts[s.section.toLowerCase() + " settings"] = s.section
+})
+Object.assign(shortcuts, {
+  "clipboard settings": "Clipboard History", "file settings": "File Search", "files settings": "File Search",
+  "logbook settings": "logbookUrl", "web settings": "webSearches"
+})
+
+function shortcut(query) {
+  const q = query.toLowerCase().replace(/\s+/g, " ").replace(/^settings (.+)$/, "$1 settings")
+  return shortcuts[q] || (q.endsWith(" settings") && shortcuts[q.slice(0, -9)])
+}
 
 // {code: name}, as the calculator knows them, and auto's title.
 function addCurrencies(names) {
@@ -164,5 +181,5 @@ function dropsCopies(value, next) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { SETTINGS, addCurrencies, find, optionSections, typed, dropsCopies }
+  module.exports = { SETTINGS, addCurrencies, find, shortcut, optionSections, typed, dropsCopies }
 }

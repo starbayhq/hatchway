@@ -10,6 +10,7 @@ Feature {
   ready: store.loaded
   kinds: ["quicklink"]
   prefixes: ["fallback:", "link:"]
+  function settingsTarget(id) { return /^(fallback:(?!quicklink:)|builtin:.+-search$)/.test(id) ? "webSearches" : "" }
 
   readonly property var engines: Web.engines(web.host.config.webSearches)
   readonly property var quicklinks: store.loaded ? store.doc.quicklinks : []

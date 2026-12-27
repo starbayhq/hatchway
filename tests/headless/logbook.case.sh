@@ -112,7 +112,10 @@ check_output "nothing was sent" "" calls omarchy-launch-browser
 key ctrl+u
 type_text zzzanotherdraft
 key Down Down Down ctrl+k
-check "retrying cannot carry a draft across servers" '.panel.actions | join("|")' "Add to Logbook"
+check "retrying cannot carry a draft across servers" '.panel.actions | join("|")' "Add to Logbook|Logbook Settings"
+key Down Return
+check "draft settings select the address" .selected.itemId setting:logbookUrl
+check_output "opening settings sends nothing" "" calls omarchy-launch-browser
 close_launcher
 
 printf %s "$draft" | set_clipboard

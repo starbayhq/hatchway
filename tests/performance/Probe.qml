@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell
 
-// Used only in the disposable test shell. Both launchers run through
+// Used only in the disposable test shell. The launchers run through
 // their usual menu entry point, one per process.
 Item {
   id: probe
@@ -11,8 +11,12 @@ Item {
   property var resident: null
   readonly property var menu: loader.active ? loader.item : resident?.item
   readonly property bool stock: host.pluginId === "omarchy.menu" || !loader.active
+  readonly property bool oma: !stock && host.pluginId === "typecraft.omacast"
   property bool applicationsOnly: false
   property var panel: null
+  // OmaCast keeps the session on the window and the rows on its ListView.
+  property var omaRows: null
+  readonly property var session: stock || !panel ? null : oma ? panel : panel.session
   readonly property bool keyboard: !!panel && panel.contentItem.Window.active
   readonly property bool interactive: keyboard && panel.contentRevealed
   property real openMs: 0
@@ -23,14 +27,16 @@ Item {
   function state() {
     if (!panel) panel = host.findAll(menu, o => o.contentRevealed !== undefined, true)[0] || null
     if (!panel) return { loaded: false }
+    if (oma && !omaRows) omaRows = host.findAll(panel, o => o.currentIndex !== undefined && typeof o.model?.get === "function", true)[0]?.model || null
     const ready = stock ? menu.rowsLoaded && menu.defaultMenuSettled && menu.userMenuSettled : panel.backend.ready && !panel.backend.loading
     return {
       loaded: true, ready: ready, candidates: stock ? menu.defaultMenuItems.length : panel.backend.candidates.length,
       apps: host.apps.length,
       opened: menu.opened, hasKeyboard: keyboard, contentRevealed: panel.contentRevealed,
       scaleReady: stock ? panel.strictReady : panel.contentReady,
-      emojiSelected: !stock && panel.session.view.kind === "emoji" && !!panel.session.selectedRow?.title,
-      rows: stock ? menu.displayRows.length : panel.session.rows.count, openMs: openMs
+      searchPending: !!session?.searchPending,
+      emojiSelected: session?.view.kind === "emoji" && !!session.selectedRow?.title,
+      rows: stock ? menu.displayRows.length : oma ? omaRows?.count || 0 : session.rows.count, openMs: openMs
     }
   }
 
@@ -38,7 +44,6 @@ Item {
   // selection and the complete row order outside the timed part of the edit.
   property var orders: ({})
   function query(text, checkOrder) {
-    const session = stock ? null : panel.session
     typing.restartNs()
     if (stock) menu.setFilter(text)
     else session.setQuery(text)
@@ -48,19 +53,21 @@ Item {
       terminal: "app:org.example.Terminal",
       shutdown: stock ? "system.shutdown" : "omarchy:system.shutdown"
     }[text]
-    const count = stock ? menu.displayRows.length : session.rows.count
-    if (!interactive || !count || (stock ? menu.filterText !== text : session.searchPending || session.rowsQuery !== text))
+    const rows = stock ? null : oma ? omaRows : session.rows
+    const count = stock ? menu.displayRows.length : rows.count
+    const queryText = stock ? menu.filterText : oma ? session.query : session.rowsQuery
+    if (!interactive || !count || session?.searchPending || queryText !== text)
       throw new Error("No synchronous result for " + text)
     if (expected) {
       let found = false
       for (let i = 0; i < count; i++)
-        if ((stock ? menu.displayRows[i] : session.rows.get(i)).itemId === expected) found = true
+        if ((stock ? menu.displayRows[i] : rows.get(i)).itemId === expected) found = true
       if (!found) throw new Error("Missing " + expected)
     }
     if (checkOrder) {
       const ids = [session.selectedRow?.itemId]
       for (let i = 0; i < count; i++) {
-        const row = session.rows.get(i)
+        const row = rows.get(i)
         if (applicationsOnly && row.rowKind !== "section" && !row.itemId.startsWith("app:"))
           throw new Error("Unexpected result in Applications for " + text)
         ids.push(row.itemId)
@@ -93,6 +100,7 @@ Item {
         else menu.open("{}")
         return true
       case "hide": menu.close(); return true
+      case "prime": session.setQuery("f"); return true
       case "query": return query(request.text, request.checkOrder)
     }
   }

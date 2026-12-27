@@ -9,6 +9,7 @@ Feature {
   id: logbook
 
   prefixes: ["logbook:"]
+  function settingsTarget(id) { return "logbookUrl" }
   readonly property string origin: logbook.host.configProblem ? "" : logbook.host.config.logbookUrl.replace(/\/$/, "")
   // A row held open in the action panel must never send to a new address.
   property int revision: 0

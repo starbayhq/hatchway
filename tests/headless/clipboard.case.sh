@@ -12,6 +12,12 @@ titles='[.rows[] | select(.rowKind == "item") | .title] | join("|")'
 echo "clearing history while new copies arrive"
 copy pinned
 open_view builtin:clipboard-history
+key ctrl+k
+type_text "clipboard settings"
+key Return
+check "a copy opens its settings" "$titles" 'Record Copies|Keep Copies For|Private Apps'
+key Escape
+check "Back returns to the copy" .selected.title pinned
 chmod a-w "${store%/*}"
 key ctrl+shift+p
 check "a failed pin is reported" .toast.title "Could not save clipboard.json"

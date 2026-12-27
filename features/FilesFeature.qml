@@ -19,6 +19,7 @@ Feature {
 
   kinds: ["files"]
   hotkey: "files"
+  function settingsTarget(id) { return "File Search" }
   prefixes: [Files.PREFIX, "files:"]
   candidates: [RootSearch.command({
     id: "builtin:search-files", title: "Search Files", glyph: "\uf002",   // nf-fa-search

@@ -4,7 +4,7 @@
 start_session 1920x1200 1.5
 
 small='(.opened or .hasKeyboard or .contentRevealed | not) and .window.width > 0 and .window.height > 0 and .window.width < .screen.width and .window.height < .screen.height'
-check "the hidden layer starts smaller than the output" "$small" true
+check "the initial layer warms only the first rows" "($small) and .window.height < 350" true
 open_launcher
 check "1920x1200 at 1.5 is 1280x800 logical" '.window | "\(.width)x\(.height)@\(.devicePixelRatio)"' "1280x800@1.5"
 shot root-1.5x

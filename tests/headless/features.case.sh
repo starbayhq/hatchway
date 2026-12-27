@@ -96,7 +96,7 @@ settle
 ids=$({
   call rootSearch.search '{"query": ""}'
   call rootSearch.search '{"query": "example.com"}'
-  for query in "e" "hello" "2+2"; do call rootSearch.search "$(jq -cn --arg query "$query" '{query: $query}')"; done
+  for query in "e" "hello" "2+2" "clipboard settings" "logbook address"; do call rootSearch.search "$(jq -cn --arg query "$query" '{query: $query}')"; done
   for kind in clipboard emoji theme calculator-history; do call rootSearch.search "$(jq -cn --arg kind "$kind" '{view: {kind: $kind}}')" | jq -c '.data |= map(.rows |= .[:3])'; done
 } | jq -r '.data[].rows[].id' | sort -u)
 count=0

@@ -23,6 +23,12 @@ check_output "and copies the rounded price" '$10.00' get_clipboard
 open_launcher
 type_text "https://example.org:65536"
 check "an invalid port leaves Enter to search" '.selected.title' "Search Google"
+key ctrl+k
+type_text settings
+key Return
+check "web search settings highlight the engines" .selected.itemId setting:webSearches
+key Escape
+check "Back leaves the search intact" .query "https://example.org:65536"
 key ctrl+u
 type_text "github.com/omacom"
 check "an address can be opened" "[$first][0]" "Open github.com/omacom"

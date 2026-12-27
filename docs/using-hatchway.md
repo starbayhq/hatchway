@@ -126,6 +126,9 @@ or **Add to Logbook** in All and press `Ctrl+K` → **Reopen Last Draft**.
 
 ## Clipboard history
 
+Type `clipboard settings` in the main search, or press `Ctrl+K` on a copy and choose **Clipboard Settings**.
+There you can change **Record Copies**, **Keep Copies For** and **Private Apps**.
+
 Hatchway records the text, links, colors, files and pictures you copy, and the app they came from, **from the moment
 it is installed**. It keeps the last 1000 for a week, and pinned ones until you delete them. A deleted one leaves the
 disk a minute later, so that Undo can bring it back. `Ctrl+P` shows one type only.

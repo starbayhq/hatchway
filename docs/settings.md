@@ -3,6 +3,13 @@
 Press `Ctrl+,` or search for **Hatchway Settings**. Aliases and disabled commands are listed there too, so that is
 where you turn a disabled command back on. `Ctrl+Shift+R` resets a setting.
 
+In the main search, type `clipboard settings`, `file settings` or `calculator settings` to open just that section.
+Or type a setting’s name, such as `Hidden Files`, or a phrase like `clipboard retention` or `logbook setup`.
+Choose the result to see the setting before changing it. Apps and commands with the same name come first.
+
+On a copied item, file, calculation, web search or **Add to Logbook**, press `Ctrl+K` and type `settings`.
+`Esc` takes you back to your results. `Ctrl+,` opens the full list from any section.
+
 Most settings are also in `~/.config/hatchway/config.json`, which holds only what you changed. You can edit it
 yourself; Hatchway picks it up when you save. If it has a mistake in it, like a value that can’t be, Hatchway goes by
 what it said before and won’t write to it. If the mistake is there when it starts, no copies are recorded or deleted

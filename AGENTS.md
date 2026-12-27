@@ -92,6 +92,7 @@ tests/performance.sh --stress-apps # repeat through the Applications shortcut
 tests/performance.sh --mixed  # 20 rounds through six features in a single shell
 tests/performance.sh --memory # measure the cost of loading Hatchway alongside Omarchy’s menu
 tests/performance.sh --memory-4k # same measurement at 3840×2160 and 1.6×
+tests/performance.sh --omacast DIR # compare built-in matchers with a trusted local OmaCast checkout
 tests/performance.sh --emoji  # time a direct first opening of the picker
 tests/performance.sh --sustained # 80 rounds through six features with the full test catalog
 tests/performance.sh --check  # compare search, latency and memory with 0.1.10 from local Git history
@@ -154,7 +155,7 @@ The headless cases use Omarchy 4.6.3’s shell on Quickshell 0.3.2 with a simula
 - **Clipboard, snippets and emoji.** Checks include interrupted pastes, overlapping Undo deadlines, retention after unpinning, file lists, long entries, failed pins, new copies during search and phrases spanning a copy and its app name. Others cover copying and duplicating snippet templates, drafts, failed saves, ranking without rereading long text, first emoji lookups, paging through the grid, ties, moving pins past missing symbols, skin tones, keywords and About text.
 - **Files and scripts.** Cases cover copying file and folder names, changing folders during search, large directories, holding Trash and reopening during temporary list cleanup. They also cover interrupted scans, linked scripts, header limits, invalid headers, failed runs, overlapping inline refreshes and copying and rerunning completed scripts.
 - **Calculator and web.** Tests check rounding, clock changes, time zones, cached rates, invalid ports, saving quicklinks from search and clipboard history, and quicklinks that ask for text. Logbook tests cover setup, draft support, private drafts from search and the clipboard, changed servers, rapid reopen, expired retries and recovery after a failed write. CI compares the handoff page with the one Logbook opens in its browser tests.
-- **Settings and CLI.** Tests cover damaged and older files, Undo across edits, failed installs and rescans, detecting a stale plugin after reload, cancelled removal and unreadable Lua files.
+- **Settings and CLI.** Tests cover finding settings from search and actions without changing a value, damaged and older files, Undo across edits, failed installs and rescans, detecting a stale plugin after reload, cancelled removal and unreadable Lua files.
 
 Earlier live checks on Hyprland 0.57.2 at 1.6× covered immediate reopen and restoring focus and the default submap.
 With the display asleep, an opening without keyboard focus cancelled and left Hyprland's shortcuts available.

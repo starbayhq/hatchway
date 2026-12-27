@@ -4,6 +4,18 @@ const Schema = require("../core/Schema.js")
 const S = require("../core/Settings.js")
 const { currencyNames } = require("../core/Calculator.js")
 
+test("root shortcuts recognise exact settings and leave unrelated searches alone", () => {
+  for (const s of S.SETTINGS) {
+    assert.equal(S.shortcut(s.title), s.key)
+    assert.equal(S.shortcut(s.section + " settings"), s.section)
+  }
+  assert.equal(S.shortcut("Settings   clipboard"), "Clipboard History")
+  assert.equal(S.shortcut("file settings"), "File Search")
+  assert.equal(S.shortcut("Logbook setup"), "logbookUrl")
+  for (const q of ["clipboard", "network", "settings", "constructor", "logbook settings for tomorrow"])
+    assert.ok(!S.shortcut(q))
+})
+
 test("every key of config.json can be changed, and every choice it allows is offered", () => {
   assert.deepEqual(S.SETTINGS.filter((s) => !s.general).map((s) => s.key).sort(), Object.keys(Schema.configDefaults).sort())
   for (const [key, values] of Object.entries({ ...Schema.configChoices, ...Schema.generalChoices })) assert.deepEqual(S.find(key).values, values, key)

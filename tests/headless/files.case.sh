@@ -26,6 +26,12 @@ type_text "report"
 check "finds names, the closest first, and no hidden ones" "$names" "report.txt|old report.txt"
 check_output "shows what is in it" "quarterly numbers" detail .text
 check_output "and where it is" "~/Documents" detail '.info[] | select(.label == "Where").value'
+key ctrl+k
+type_text "file search settings"
+key Return
+check "a file leads to its search folders" .selected.itemId setting:fileSearchScopes
+key Escape
+check "Back restores the file search" '[.query,.selected.title] | join("|")' "report|report.txt"
 key ctrl+u
 type_text "readme"
 check "leaves out what is ignored" "$names" README.md

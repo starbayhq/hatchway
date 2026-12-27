@@ -13,6 +13,7 @@ Feature {
   onConfigChanged: history.prune()
   kinds: ["clipboard"]
   hotkey: "clipboard"
+  function settingsTarget(id) { return "Clipboard History" }
   prefixes: ["clipboard:"]
   candidates: [RootSearch.command({
     id: "builtin:clipboard-history", title: "Clipboard History", glyph: "\uf0ea",   // nf-fa-clipboard
@@ -24,7 +25,7 @@ Feature {
     empty: {
       glyph: "\uf0ea",
       title: history.config.clipboardHistory ? "No Clipboard Entries" : "Clipboard History Is Off",
-      message: history.config.clipboardHistory ? "Copy something and it shows up here." : "Turn on Record Copies in Settings to keep what you copy.",
+      message: history.config.clipboardHistory ? "Copy something to see it here. Ctrl+, opens Settings." : "Press Ctrl+, and turn on Record Copies in Settings.",
       noMatchTitle: "No Matching Entries", noMatchMessage: "Nothing in your clipboard history matches your search.",
       showAll: "Show All Types", filterMessage: "Nothing of this type is in your clipboard history.", filterNoMatchMessage: "What you’re looking for may be another type."
     }

@@ -248,7 +248,7 @@ Item {
       return
     }
     var next = Rows.layout(result.data, session.spec), restoring = restoreIndex !== undefined
-    var priorId = restoring ? session.view.selectedId : keepId
+    var priorId = restoring ? session.view.selectedId : keepId || (!session.query && session.view.focusId)
     var wasGuess = restoring ? session.view.selectedGuess : session.selectedRow?.risky
     var at = Rows.find(next, priorId)
     var chosen = restoring ? session.view.chosen && at.index >= 0 : session.chosen && !!keepId
@@ -732,7 +732,7 @@ Item {
       case "back": session.interrupt(); session.pop(); return true
       case "settings":
         session.interrupt()
-        if (session.view.kind !== "settings") session.push({ kind: "settings", title: "Hatchway Settings" })
+        if (session.view.kind !== "settings" || session.view.section) session.push({ kind: "settings", title: "Hatchway Settings" })
         return true
     }
     if (session.popup === "about") {

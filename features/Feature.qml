@@ -35,6 +35,8 @@ Item {
   // The command's own actions, About rows and question to ask first. `candidate`
   // carries the user's alias, ranking and whether it runs (RootSearch.decorate).
   function commandActions(candidate) { return [{ id: "open", title: "Open Command", icon: "open" }] }
+  // A Settings section or key for the action panel of a command or row.
+  function settingsTarget(id) { return "" }
   function commandAbout(candidate) { return [] }
   function commandConfirmation(action, candidate, request) { return null }
   // Any of those actions; "open" is ↵. request: {id, action, query, arguments}.

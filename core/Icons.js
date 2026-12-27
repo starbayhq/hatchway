@@ -8,6 +8,7 @@ var GLYPHS = {
   run: "\uf04b",                       // nf-fa-play
   menu: "\uf0c9",                      // nf-fa-reorder
   search: "\uf002",                    // nf-fa-search
+  settings: "\uf013",                  // nf-fa-cog
   omarchy: "\ue900",                   // Omarchy's logo, in the "omarchy" font
   copy: "\uf0c5",                      // nf-fa-files_o
   paste: "\uf0ea",                     // nf-fa-paste

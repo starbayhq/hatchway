@@ -17,11 +17,29 @@ Feature {
   onCurrencyNamesChanged: Settings.addCurrencies(settings.currencyNames)
 
   kinds: ["settings", "setting", "setting-text"]
-  prefixes: ["setting:", "setting-option:", "setting-add:", "setting-enable:", "setting-alias:", "setting-file"]
+  prefixes: ["settings:", "setting:", "setting-option:", "setting-add:", "setting-enable:", "setting-alias:", "setting-file"]
   candidates: [RootSearch.command({
     id: "builtin:settings", title: "Hatchway Settings", glyph: "\uf013", viewTitle: "Hatchway Settings",   // nf-fa-cog
-    keywords: ["settings", "preferences", "options", "configure", "config", "disabled commands", "aliases"]
+    hotkey: "Ctrl ,", keywords: ["settings", "preferences", "options", "configure", "config", "disabled commands", "aliases"]
   })]
+
+  // Opening a match only navigates. Even a toggle needs a separate choice.
+  function titleFor(target) {
+    var names = { "Clipboard History": "Clipboard", logbookUrl: "Logbook", webSearches: "Search Engine" }
+    return (names[target] || target) + " Settings"
+  }
+  function match(query) {
+    var target = Settings.shortcut(query)
+    if (!target || !settings.isOn("builtin:settings")) return null
+    var item = Settings.SETTINGS.find((s) => s.key === target)
+    return { id: "settings:" + target, title: item ? item.title : settings.titleFor(target),
+      subtitle: item ? item.section : "", typeLabel: item ? "Setting" : "", glyph: "\uf013" }
+  }
+  function openTarget(target) {
+    if (Settings.SETTINGS.some((s) => s.section === target))
+      return { push: { kind: "settings", title: settings.titleFor(target), section: target } }
+    return { push: { kind: "settings", title: "Hatchway Settings", focusId: "setting:" + Settings.find(target).key } }
+  }
 
   function viewSpec(view) {
     if (view.kind === "setting-text") return {
@@ -86,6 +104,7 @@ Feature {
       return Settings.optionSections(setting, settings.valueOf(setting), settings.nameOf, settings.offersFor(setting))
     }
     var out = Settings.sections(Object.assign({}, settings.config, settings.general), settings.nameOf)
+    if (view.section) return out.filter((s) => s.title === view.section)
     var commands = settings.store.loaded ? settings.store.doc.commands : {}, ids = Object.keys(commands)
     var off = settings.commandRows("setting-enable:", ids.filter((id) => commands[id].enabled === false), ["disabled commands"], () => ({ typeLabel: "Off" }))
     var aliased = settings.commandRows("setting-alias:", ids.filter((id) => commands[id].alias), ["alias", "aliases"], (id) => ({ alias: commands[id].alias }))
@@ -107,6 +126,7 @@ Feature {
 
   // {setting, option, command}: whichever parts the row's id names.
   function parse(id) {
+    if (id.startsWith("settings:")) return { kind: "jump", target: id.slice("settings:".length) }
     var m = id.match(/^setting(-option|-add|-enable|-alias|-file)?:?(.*)$/)
     var kind = m[1] || "", rest = m[2]
     if (kind === "-enable" || kind === "-alias") return { kind: kind, command: rest }
@@ -119,6 +139,7 @@ Feature {
   function actions(id) {
     var row = settings.parse(id)
     switch (row.kind) {
+      case "jump": return [{ id: "open", title: "Show in Settings", shortcut: "↵", icon: "settings", section: "primary" }]
       case "":
         var extra = row.setting.key === "logbookUrl" ? settings.host.notebook.actions(id) : null
         return Settings.actionsFor(row.setting, settings.valueOf(row.setting), settings.defaultOf(row.setting), extra)
@@ -133,6 +154,7 @@ Feature {
 
   function about(id) {
     var row = settings.parse(id), s = row.setting
+    if (row.kind === "jump") return [{ label: "Hatchway Settings", value: Settings.SETTINGS.find((item) => item.key === row.target)?.title || row.target }]
     if (!s || row.kind) return []
     return [{ label: "Title", value: s.title }, { label: "What It Does", value: s.about },
       { label: "Value", value: [].concat(settings.valueOf(s)).join(", ") }, { label: "Default", value: [].concat(settings.defaultOf(s)).join(", ") },
@@ -149,6 +171,7 @@ Feature {
 
   function perform(action, id) {
     var row = settings.parse(id), root = settings.host.root, setting = row.setting
+    if (row.kind === "jump") return settings.openTarget(row.target)
     if (row.kind === "-file" || action === "open-config") {
       Util.execArgv(["omarchy-launch-editor", settings.host.paths.configFile])
       return { close: true }

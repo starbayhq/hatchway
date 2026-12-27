@@ -16,7 +16,38 @@ saved() { jq -c "$1" "$config"; }
 titles='[.rows[] | select(.rowKind != "section") | .title] | join("|")'
 
 echo "finding a setting"
+call rootSearch.search '{"query":"clipboard settings","filter":"applications"}' | jq -e '.ok and .data == []' >/dev/null ||
+  bad "a setting appeared among applications"
 open_launcher
+type_text "clipboard settings"
+check "settings appear before web searches" .selected.itemId "settings:Clipboard History"
+key Return
+check "only clipboard controls are shown" "$titles" "Record Copies|Keep Copies For|Private Apps"
+key Escape
+check "Back restores the search" '[.view,.query] | join("|")' "root|clipboard settings"
+key ctrl+u
+type_text "record copies"
+key Return
+check "opening a toggle leaves it on" '[.view,.selected.title,.selected.typeLabel] | join("|")' "settings|Record Copies|On"
+check_output "there was no write" false saved 'has("clipboardHistory")'
+type_text retention
+check "retention finds the duration" .selected.title "Keep Copies For"
+key shift+Escape
+type_text clock
+check "the Clock app keeps Enter" .selected.itemId app:org.example.Clock
+key ctrl+u
+type_text "clipboard retention"
+key Return
+check "an individual setting is selected and visible" '[.view,.selected.itemId,(.rows[.selectedIndex].rect != null)] | join("|")' "settings|setting:clipboardHistoryDuration|true"
+key shift+Escape
+type_text "2+2"
+key ctrl+k
+type_text "calculator settings"
+key Return
+check "a calculation leads to its settings" .selected.title "Exchange Rates"
+key ctrl+comma
+check "Ctrl+comma still opens all settings" .selected.title "Window Size"
+key shift+Escape
 key ctrl+comma
 check "Ctrl+comma opens the settings" .view settings
 settle

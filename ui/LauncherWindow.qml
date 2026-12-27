@@ -92,7 +92,9 @@ PanelWindow {
   }
   anchors { top: true; left: true; bottom: window.expanded; right: window.expanded }
   implicitWidth: Math.min(window.screen?.width || window.cardWidth, window.cardWidth + 2 * Style.gapsOut)
-  implicitHeight: Math.min(window.screen?.height || window.cardHeight, window.cardHeight + 2 * Style.gapsOut)
+  // Before the first opening, warm just the header, footer and first rows.
+  implicitHeight: Math.min(window.screen?.height || window.cardHeight,
+    (window.firstLayout ? Look.px(198) : window.cardHeight) + 2 * Style.gapsOut)
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
   WlrLayershell.namespace: "hatchway"

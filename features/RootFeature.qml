@@ -77,6 +77,7 @@ Feature {
     var query = String(request.query || "")
     var ctx = Object.assign(root.context(), { filter: String(request.filter || "all") })
     var trimmed = query.trim()
+    if (trimmed && ctx.filter !== "applications") ctx.setting = root.host.settingsView.match(trimmed)
     if (trimmed && ctx.filter === "all") {
       ctx.instant = []
       ctx.fallbacks = []
@@ -94,6 +95,7 @@ Feature {
 
   // ------------------------------------------------------------- one row
 
+  function settingsTarget(id) { return root.owners[id]?.settingsTarget(id) || "" }
   function actions(id) {
     var c = root.decorated(id)
     return RootSearch.actionsFor(c, root.owners[id].commandActions(c))

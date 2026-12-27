@@ -57,6 +57,17 @@ to the shell differently from a desktop GPU.
 on the emoji picker, timing the first catalog load through to the keyboard and content becoming ready.
 It checks that the grid has a selection with a title.
 
+## Comparing with OmaCast
+
+Run `tests/performance.sh --omacast /path/to/oma-cast` with a trusted local checkout (tested with
+`2c388c71`). It downloads nothing. Record both revisions and repeat on an idle machine. Each launcher gets
+its own resident menu profile with the same catalog, 20 reopens and 440 timed edits. OmaCast prepares its
+list on the first opening, Hatchway while hidden. Compare both `addedBeforeOpen` and `addedAfterUse`.
+
+This compares built-in matchers. The test leaves OmaCast’s optional Rust helper out of the sandbox copy
+and primes both launchers with `f` and a clear so its asynchronous helper check finishes before timing
+edits. The two JSON records omit `firstQueryMs`. The comparison is separate from the release checks.
+
 ## Sustained use
 
 Run `tests/performance.sh --stress` to repeat the same workload in one Hatchway process.

@@ -10,6 +10,7 @@ Feature {
 
   ready: store.loaded
   kinds: ["calculator-history"]
+  function settingsTarget(id) { return "Calculator" }
   prefixes: ["calculator:", Rows.HISTORY_PREFIX]
   candidates: [RootSearch.command({
     id: "builtin:calculator-history", title: "Calculator History", browsable: false, glyph: "\uf1da",   // nf-fa-history

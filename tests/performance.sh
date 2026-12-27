@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compare both keep-loaded menus in separate copies of the headless shell.
+# Compare keep-loaded menus in separate copies of the headless shell.
 # See docs/performance.md for the measurement boundaries.
 . "$(dirname -- "$0")/headless/lib.sh"
 HEADLESS_HYPRLAND=1
@@ -18,6 +18,15 @@ before_launch() {
       /Probe { id: probe/s/loader: pluginLoader/loader: pluginLoader; resident: stockLoader/
       /^  id: harness$/a\  Loader { id: stockLoader; source: "plugins/menu/Menu.qml"; onLoaded: item.shell = shellApi }' \
       "$shell/shell.qml" || die "cannot prepare resident menu"
+  fi
+  if [[ $menu == OmaCast ]]; then
+    # Copy only the plugin, leaving out Rust build products and the optional search helper.
+    mv -- "$HEADLESS_DIR/plugin" "$HEADLESS_DIR/hatchway" && mkdir "$HEADLESS_DIR/plugin" &&
+      cp -r -- "$omacast"/{manifest.json,Launcher.qml,Backend.qml,core,data,services,ui} "$HEADLESS_DIR/plugin/" ||
+      die "cannot copy OmaCast"
+    mv -- "$HEADLESS_DIR/home/.config/"{hatchway,omacast} || die "cannot prepare OmaCast config"
+    sed -i 's/starbay\.hatchway/typecraft.omacast/g; s/pluginLoader\.item\.launcher/pluginLoader.item/' "$shell/shell.qml" ||
+      die "cannot select OmaCast"
   fi
   prepare_catalog
 }
@@ -69,15 +78,15 @@ measure() (
     close_launcher
     sleep 1
     resident=$(memory "$proc") || die "missing resident memory counters"
-    [[ $(request '{"op":"load"}') == true ]] || die "could not start Hatchway beside Omarchy"
-    wait_ready || die "Hatchway did not settle"
+    [[ $(request '{"op":"load"}') == true ]] || die "could not start $menu beside Omarchy"
+    wait_ready || die "$menu did not settle"
     [[ $(session_shell_pid) == "$pid" ]] || die "shell restarted during profiling"
   fi
   if ((rounds > 20)) || [[ $profile ]]; then
     # Let the hidden window finish its first draw before sampling.
     sleep 1
-    state -e '.ready and .rows > 0 and (.opened or .hasKeyboard or .contentRevealed | not)' >/dev/null ||
-      die "Hatchway did not prepare its list while hidden"
+    state -e --arg menu "$menu" '.ready and ($menu == "OmaCast" or .rows > 0) and (.opened or .hasKeyboard or .contentRevealed | not)' >/dev/null ||
+      die "$menu did not settle while hidden"
     initial=$(memory "$proc") || die "missing memory counters"
   fi
   if [[ $profile == emoji ]]; then
@@ -101,6 +110,11 @@ measure() (
     open_launcher
     state -ce 'select(.openMs > 0 and .rows > 0 and .scaleReady) | {openMs, apps}' >>"$HEADLESS_DIR/times" ||
       die "$menu did not open on the configured output"
+    if [[ $profile == paired && $i == 0 ]]; then
+      # OmaCast first tries its optional helper asynchronously. Prime both matchers equally.
+      [[ $(request '{"op":"prime"}') == true ]] && wait_for '.searchPending' false || die "$menu did not finish searching"
+      request '{"op":"query","text":""}' | jq -e '. == {}' >/dev/null || die "$menu did not clear"
+    fi
     for prefix in "${prefixes[@]}"; do
       request '{"op":"query","text":"'"$prefix"'","checkOrder":'"$check"'}' >>"$HEADLESS_DIR/times" || die "query failed"
     done
@@ -182,10 +196,16 @@ case "${1:-}" in
   --stress) measure Hatchway 120 ;;
   --stress-apps) measure "Hatchway Applications" 120 ;;
   --memory) measure Hatchway 20 profile ;;
+  --omacast)
+    omacast=${2:-}
+    [[ $# == 2 && -f $omacast/manifest.json ]] && jq -e '.id == "typecraft.omacast"' "$omacast/manifest.json" >/dev/null ||
+      die "pass a local OmaCast checkout to --omacast"
+    if why=$(headless_missing); then die "$why"; fi
+    { measure Hatchway 20 paired && measure OmaCast 20 paired; } | jq -c 'del(.firstQueryMs)' ;;
   --memory-4k) measure "Hatchway Memory 4K" 20 4k ;;
   --emoji) measure Hatchway 0 emoji ;;
   --mixed) mixed ;;
   --sustained) mixed 80 ;;
   --check) compare_release ;;
-  *) echo "usage: tests/performance.sh [--stress|--stress-apps|--memory|--memory-4k|--emoji|--mixed|--sustained|--check]" >&2; exit 2 ;;
+  *) echo "usage: tests/performance.sh [--stress|--stress-apps|--memory|--memory-4k|--omacast DIR|--emoji|--mixed|--sustained|--check]" >&2; exit 2 ;;
 esac

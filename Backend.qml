@@ -12,7 +12,7 @@ import "features"
 Item {
   id: backend
 
-  readonly property string version: "0.1.14"
+  readonly property string version: "0.1.15"
   readonly property var paths: Paths.resolve(function(name) { return Quickshell.env(name) })
   readonly property string desktop: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? "hyprland" : "unknown"
   readonly property double startedAt: Date.now()
@@ -56,6 +56,7 @@ Item {
   LogbookFeature { id: logbook; host: backend }
 
   readonly property alias root: rootSearch
+  readonly property alias settingsView: preferences
   readonly property alias notebook: logbook
   readonly property alias candidates: rootSearch.all
   readonly property alias candidatesRevision: rootSearch.revision
@@ -95,8 +96,16 @@ Item {
   }
   function cancelSearch() { backend.features.forEach(function(f) { f.cancelSearch() }) }
 
+  function actionsFor(id) {
+    var feature = backend.featureForRow(id), actions = feature.actions(id)
+    var target = feature.settingsTarget(id)
+    if (target) actions = actions.concat([{ id: "open-settings", title: preferences.titleFor(target), section: "configure", icon: "settings" }])
+    return actions
+  }
+
   function performAction(data) {
     var request = Object.assign({ action: "open", query: "", arguments: {} }, data), feature = backend.featureForRow(request.id)
+    if (request.action === "open-settings") return preferences.openTarget(feature.settingsTarget(request.id))
     request.rawQuery = request.query
     request.query = request.query.trim()
     // Commands that can't be undone come back as a question unless confirmed.
@@ -136,7 +145,7 @@ Item {
     backend.register("rootSearch", {
       // Without the answers that come later, those of a search through files.
       search: function(data) { return backend.featureForView(data.view).sections(Object.assign({ query: "", filter: "all" }, data)) },
-      getActions: function(data) { return backend.featureForRow(data.id).actions(data.id) },
+      getActions: function(data) { return backend.actionsFor(data.id) },
       getItemInfo: function(data) { return backend.featureForRow(data.id).about(data.id, data) },
       getDetail: function(data) { return backend.featureForRow(data.id).detail(data.id) },
       performAction: function(data) { return backend.performAction(data) },

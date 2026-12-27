@@ -100,6 +100,8 @@ function rootSections(candidates, query, ctx, deps) {
     section("omarchy", "Omarchy", function(c) { return c.menuId && c.browsable }, withoutSubtitles),
     section("apps", "Applications", isApp, ranked)
   ]
+  // An app or alias with the same name still gets Enter.
+  if (q && ctx.setting && sections[0].rows.length < RESULTS_LIMIT) sections[0].rows.push(ctx.setting)
   if (q && !filtered) {
     sections = (ctx.instant || []).concat(sections, { id: "fallback-commands", title: "Use “" + q + "” with…", rows: fallbacks },
       { id: "guesses", title: "Did you mean…", rows: fallbacks.length && !fallbacks[0].manual ? results.filter(isRisky) : [] })
