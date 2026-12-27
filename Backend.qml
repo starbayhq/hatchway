@@ -12,7 +12,7 @@ import "features"
 Item {
   id: backend
 
-  readonly property string version: "0.1.10"
+  readonly property string version: "0.1.11"
   readonly property var paths: Paths.resolve(function(name) { return Quickshell.env(name) })
   readonly property string desktop: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? "hyprland" : "unknown"
   readonly property double startedAt: Date.now()
@@ -23,6 +23,7 @@ Item {
   property bool launcherHasKeyboard: false
 
   readonly property alias config: configFile.values
+  readonly property alias configProblem: configFile.problem
   property bool directoriesReady: false
   readonly property bool ready: backend.directoriesReady && settingsStore.loaded && backend.features.every(function(f) { return f.ready })
   readonly property bool loading: backend.features.some(function(f) { return f.loading })
@@ -37,7 +38,7 @@ Item {
   // ------------------------------------------------------------- features
 
   // In the order equally good results show up.
-  readonly property var features: [rootSearch, apps, menu, web, openWindows, clipboardHistory, snippets, themes, emoji, calculator, scripts, files, preferences]
+  readonly property var features: [rootSearch, apps, menu, web, openWindows, clipboardHistory, snippets, themes, emoji, calculator, scripts, files, preferences, logbook]
 
   RootFeature { id: rootSearch; host: backend }
   AppsFeature { id: apps; host: backend; library: backend.appLibrary }
@@ -52,6 +53,7 @@ Item {
   ScriptsFeature { id: scripts; host: backend }
   FilesFeature { id: files; host: backend }
   SettingsFeature { id: preferences; host: backend; currencyNames: calculator.currencyNames }
+  LogbookFeature { id: logbook; host: backend }
 
   readonly property alias root: rootSearch
   readonly property alias candidates: rootSearch.all
@@ -94,6 +96,7 @@ Item {
 
   function performAction(data) {
     var request = Object.assign({ action: "open", query: "", arguments: {} }, data), feature = backend.featureForRow(request.id)
+    request.rawQuery = request.query
     request.query = request.query.trim()
     // Commands that can't be undone come back as a question unless confirmed.
     var confirm = request.confirmed ? null : feature.confirmation(request.action, request.id, request)

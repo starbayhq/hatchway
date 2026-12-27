@@ -69,6 +69,9 @@ test("a guess at something in Omarchy's menu that acts at once is never under â†
   const search = (extra) => Object.keys(shown(RS.rootSections([muse], "mouse", ctx(extra), deps)))
   const google = { fallbacks: [{ title: "Search Google" }] }
   assert.deepEqual([search(google), search({}), search({ filter: "commands" })], [["fallback-commands", "guesses"], [], []])
+  const draft = { title: "Add to Logbook", manual: true }
+  assert.deepEqual(search({ fallbacks: [draft] }), ["fallback-commands"])
+  assert.deepEqual(search({ fallbacks: [...google.fallbacks, draft] }), search(google))
   // Not even once you have picked it there.
   const frecency = { [muse.id]: Frecency.recordVisit(null, ctx().nowMs, "mouse") }
   assert.deepEqual(search({ ...google, frecency }), ["fallback-commands", "guesses"])

@@ -1,6 +1,6 @@
 # Using Hatchway
 
-[Search](#search) · [Calculator](#calculator) · [Switch windows](#switch-windows) · [Search files](#search-files) · [Web searches, addresses and quicklinks](#web-searches-addresses-and-quicklinks) · [Clipboard history](#clipboard-history) · [Emoji and symbols](#emoji-and-symbols) · [Switch theme](#switch-theme) · [Snippets](#snippets)
+[Search](#search) · [Calculator](#calculator) · [Switch windows](#switch-windows) · [Search files](#search-files) · [Web searches, addresses and quicklinks](#web-searches-addresses-and-quicklinks) · [Logbook](#add-to-logbook) · [Clipboard history](#clipboard-history) · [Emoji and symbols](#emoji-and-symbols) · [Switch theme](#switch-theme) · [Snippets](#snippets)
 
 The keys for all of this are in [Keyboard](keyboard.md), and [Script commands](script-commands.md) have a guide of their own.
 
@@ -8,7 +8,7 @@ The keys for all of this are in [Keyboard](keyboard.md), and [Script commands](s
 
 An empty search shows **Favorites**, **Suggestions** (what you use most), **Commands**, the top of **Omarchy**’s menu
 and **Applications**. Type and you get **Results**, and below them **Use “…” with…**, which hands your text to a web
-search, a quicklink or Search Files. A dot under an app’s icon means it is running.
+search, a quicklink, Search Files or [Logbook](#add-to-logbook). A dot under an app’s icon means it is running.
 
 - **Applications.** Press `↵` to switch to the app’s most recently used window or start it if none is open.
   `Shift+↵` asks for a new window. Hatchway recognizes terminal apps that Omarchy names after their command
@@ -101,6 +101,18 @@ Changes to the folders and exclusions take effect when you return from Settings.
   The three of these you use most also take what you typed, below the results.
 
 `Tab` moves from the search into the fields a command or quicklink asks for.
+
+## Add to Logbook
+
+Sign in to [Logbook](https://github.com/starbayhq/logbook) in your default browser. In Hatchway press `Ctrl+,`,
+find **Logbook Address** and enter the same server address, leaving out `/log`. For example, use
+`https://notes.example.com` or Logbook’s local default, `http://127.0.0.1:1248`. Clear the setting to turn it off.
+
+Type in **All**, select **Add to Logbook** under **Use “…” with…** and press `↵`. A new draft opens for review.
+Press **Save** or start editing to keep it. An open Quick Log stays as you left it.
+
+If the browser wasn’t ready, open Logbook there first. Within a minute, type anything in **All**, select
+**Add to Logbook** and press `Ctrl+K` → **Reopen Last Draft**.
 
 ## Clipboard history
 

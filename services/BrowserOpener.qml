@@ -11,19 +11,28 @@ Item {
 
   // An owner-only directory.
   property string directory: ""
+  readonly property bool busy: proc.running
   property var queued: []
   signal failed(string message)
 
   function open(url) {
     if (proc.running) { opener.queued = opener.queued.concat([url]); return }
-    proc.page = Web.redirectPage(url)
+    opener.openPage(Web.redirectPage(url))
+  }
+
+  // Only ordinary links may wait in the queue. A draft's destination
+  // can change and its retry can expire before the browser responds.
+  function openPage(page) {
+    if (proc.running) { opener.failed("The browser is still opening"); return }
+    proc.page = page
     proc.stdinEnabled = true
     proc.running = true
   }
 
   // Constant: $1 is the directory.
   readonly property string script: 'umask 077
-page=$(mktemp -- "$1/open-XXXXXXXXXX.html") && cat >"$page" || exit
+page=$(mktemp -- "$1/open-XXXXXXXXXX.html") || exit
+cat >"$page" || { rm -f -- "$page"; exit 1; }
 (sleep 60; rm -f -- "$page") </dev/null &>/dev/null &
 exec omarchy-launch-browser "file://$page"'
 

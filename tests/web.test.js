@@ -2,6 +2,17 @@ const test = require("node:test")
 const assert = require("node:assert/strict")
 const Web = require("../core/Web.js")
 
+test("Logbook gets the exact text in a form field, never in the address or script", () => {
+  const page = (text) => Web.logbookPage("https://notes.example.test", text)
+  const html = page('  € &amp; "\n<script>alert(1)</script>  ')
+  assert.match(html, /method="post".*action="https:\/\/notes.example.test\/share"/)
+  assert.ok(html.includes('name="mode" value="draft"'))
+  assert.ok(html.includes('name="text" value="  € &amp;amp; &quot;\n&lt;script&gt;alert(1)&lt;/script&gt;  "'))
+  assert.equal(html.match(/<script>/g).length, 1)
+  assert.throws(() => page("   "), /Type something/)
+  assert.throws(() => page("a\n".repeat(110000)), /too long/)
+})
+
 test("web addresses are told from words, files and sums", () => {
   const url = (text) => { const a = Web.parseAddress(text); return a && (a.sure ? "" : "? ") + a.url }
   for (const [text, want] of [

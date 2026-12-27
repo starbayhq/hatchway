@@ -4,6 +4,7 @@ ClipboardFeature 1.0 ClipboardFeature.qml
 EmojiFeature 1.0 EmojiFeature.qml
 Feature 1.0 Feature.qml
 FilesFeature 1.0 FilesFeature.qml
+LogbookFeature 1.0 LogbookFeature.qml
 MenuFeature 1.0 MenuFeature.qml
 RootFeature 1.0 RootFeature.qml
 ScriptsFeature 1.0 ScriptsFeature.qml

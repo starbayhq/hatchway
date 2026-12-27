@@ -65,6 +65,10 @@ Nothing is encrypted: Omarchy encrypts the whole disk by default, and a key besi
 Other users of a computer can see every program’s arguments. That is why what you type or copy goes to other programs on
 stdin, through a private file or over the shell’s socket. [Settings](settings.md#privacy) lists the exceptions.
 
+Add to Logbook uses the same private page as web searches. The browser posts the text to Logbook’s share
+handler as a draft and handles sign-in. Hatchway needs no access to the notebook. Only an explicit choice
+opens a draft, even when every other destination is off.
+
 ## Its own calculator
 
 The calculator is plain JavaScript, so it answers as you type, reads questions such as `3 days from now` and

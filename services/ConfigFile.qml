@@ -21,7 +21,10 @@ Item {
 
   function set(key, value) {
     if (config.problem) throw new Error(config.problem)
-    if (!Schema.validConfigValue(key, value)) throw new Error("“" + String(value) + "” does not fit " + key)
+    if (!Schema.validConfigValue(key, value)) {
+      if (key === "logbookUrl") throw new Error("Use an HTTPS address or localhost, without a path")
+      throw new Error("“" + String(value) + "” does not fit " + key)
+    }
     var next = Object.assign({}, config.saved)
     if (JSON.stringify(value) === JSON.stringify(Schema.configDefaults[key])) delete next[key]
     else next[key] = value
@@ -68,7 +71,7 @@ Item {
         var next = JSON.parse(text)
         if (!next || typeof next !== "object" || Array.isArray(next)) throw new Error("it must be a {…} object")
         for (var key in next)
-          if (Schema.configDefaults[key] !== undefined && !Schema.validConfigValue(key, next[key])) throw new Error(JSON.stringify(next[key]) + " does not fit " + key)
+          if (Schema.configDefaults[key] !== undefined && !Schema.validConfigValue(key, next[key])) throw new Error("Invalid value for " + key)
         config.take(next)
       } catch (e) {
         // What it said before still counts.

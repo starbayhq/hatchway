@@ -42,7 +42,8 @@ Item {
 
   // A section made from the text itself, above the results.
   function instant(query) { return null }
-  // Rows that offer to do something with the text, below them.
+  // Rows that offer to do something with the text, below them. A manual
+  // row must be picked explicitly. request.rawQuery keeps the outer spaces.
   function fallbacks(query) { return [] }
 
   // ------------------------------------------------------------- its views

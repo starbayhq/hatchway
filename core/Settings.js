@@ -20,6 +20,8 @@ var SETTINGS = [
 
   { key: "rootFilter", glyph: "\uf0c9", section: "Search", type: "toggle", title: "Filter Button", about: "All, Applications or Commands", keywords: ["dropdown"] },
   { key: "webSearches", glyph: "\uf0ac", section: "Search", type: "picks", title: "Search Engines", about: "The first one is on top", keywords: ["web", "google", "browser", "fallback"] },
+  { key: "logbookUrl", glyph: "\uf02d", section: "Search", type: "address", title: "Logbook Address", about: "Offer Add to Logbook when you type",
+    hint: "Open Logbook in your default browser first. Enter its address, such as https://notes.example.com. Clear it to turn off.", keywords: ["notes", "draft", "starbay"] },
 
   { key: "clipboardHistory", glyph: "\uf0ea", section: "Clipboard History", type: "toggle", title: "Record Copies", about: "What you copied before stays when this is off", keywords: ["clipboard", "privacy"] },
   { key: "clipboardHistoryDuration", glyph: "\uf017", section: "Clipboard History", type: "choice", title: "Keep Copies For", about: "Pinned ones stay",
@@ -68,7 +70,7 @@ function inUnit(value, unit) {
 
 // nameOf(setting, value): what a value of a list is called.
 function valueTitle(setting, value, nameOf) {
-  if (setting.type === "toggle") return value ? "On" : "Off"
+  if (setting.type === "toggle" || setting.type === "address") return value ? "On" : "Off"
   if (setting.unit) return inUnit(value, setting.unit)
   if (setting.titles) return setting.titles[value] || String(value)
   if (!value.length) return "None"
@@ -138,6 +140,7 @@ function without(list, value) { return list.filter((v) => v !== value) }
 // Typed text as the setting's new value; `old` is the list entry it replaces.
 function typed(setting, value, text, old) {
   let t = text.trim()
+  if (setting.type === "address") return t.replace(/([^/])\/$/, "$1")
   if (setting.type === "number") {
     const n = Number(t.replace(",", "."))
     if (!t || !(n >= setting.min && n <= setting.max)) throw new Error("Type a number from " + setting.min + " to " + setting.max)

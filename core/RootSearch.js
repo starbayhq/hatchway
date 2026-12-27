@@ -102,7 +102,7 @@ function rootSections(candidates, query, ctx, deps) {
   ]
   if (q && !filtered) {
     sections = (ctx.instant || []).concat(sections, { id: "fallback-commands", title: "Use “" + q + "” with…", rows: fallbacks },
-      { id: "guesses", title: "Did you mean…", rows: fallbacks.length ? results.filter(isRisky) : [] })
+      { id: "guesses", title: "Did you mean…", rows: fallbacks.length && !fallbacks[0].manual ? results.filter(isRisky) : [] })
   }
   return sections.filter(function(s) { return s.rows.length > 0 })
 }

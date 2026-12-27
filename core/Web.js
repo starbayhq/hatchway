@@ -134,14 +134,31 @@ function fallbacks(engineList, quicklinks) {
       .map((q) => ({ id: "fallback:quicklink:" + q.id, title: q.title, glyph: GLYPHS.search, url: q.link })))
 }
 
-// A page that sends the browser straight on to `url` (services/BrowserOpener.qml).
-// The link is for a browser that blocks refreshing.
+// Private pages handed to the browser by services/BrowserOpener.qml.
+var PAGE = '<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">'
+
+function attribute(text) {
+  return text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+}
+
 function redirectPage(url) {
-  var safe = url.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-  return '<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">'
+  var safe = attribute(url)
+  return PAGE
     + '<title>Opening\u2026</title><meta http-equiv="refresh" content="0;url=' + safe + '"><a href="' + safe + '">Continue</a>\n'
 }
 
+// Logbook's browser share handler opens a draft for review. Keep the
+// original words out of the URL, script and any launcher search history.
+function logbookPage(origin, text) {
+  if (!text.trim()) throw new Error("Type something to add to Logbook")
+  // Browser forms send CRLF. Logbook limits the whole serialized form.
+  if (JSON.stringify({ mode: "draft", text: text.replace(/\r\n?|\n/g, "\r\n") }).length > 500000)
+    throw new Error("That was too long for one Logbook entry")
+  return PAGE + '<title>Opening Logbook</title><form method="post" accept-charset="UTF-8" autocomplete="off" action="'
+    + attribute(origin) + '/share"><input type="hidden" name="mode" value="draft"><input type="hidden" name="text" value="'
+    + attribute(text) + '"><button>Open draft in Logbook</button></form><script>document.forms[0].submit()</script>\n'
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { ENGINES, engines, placeholders, fill, parseTarget, parseAddress, redirectPage }
+  module.exports = { ENGINES, engines, placeholders, fill, parseTarget, parseAddress, redirectPage, logbookPage }
 }

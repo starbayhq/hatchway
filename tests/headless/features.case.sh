@@ -10,6 +10,7 @@ before_launch() {
   mv "$HEADLESS_DIR/plugin/data/emoji.json" "$HEADLESS_DIR/emoji.json"
   local config=$HEADLESS_DIR/home/.config/hatchway theme=$HEADLESS_DIR/home/.local/state/omarchy/current/theme
   mkdir -p "$config/script-commands"
+  jq '.logbookUrl = "https://notes.example.test"' "$config/config.json" >"$config/next" && mv "$config/next" "$config/config.json"
   printf '#!/bin/bash\n# @raycast.schemaVersion 1\n# @raycast.title Hello\n# @raycast.mode compact\necho hi\n' >"$config/script-commands/hello.sh"
   chmod +x "$config/script-commands/hello.sh"
   extension=$HEADLESS_DIR/home/.config/omarchy/extensions/omarchy-menu.jsonc

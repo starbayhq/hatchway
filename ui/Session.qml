@@ -264,7 +264,11 @@ Item {
     // reach a guess only if it was picked while already in that section.
     if (next[at.index]?.risky && !(wasGuess && next[at.index].itemId === priorId)) at.index = -1
     if (at.index >= 0) session.select(at.index, at.column)
-    else session.select(session.nextSelectable(-1, 1), 0)
+    else {
+      // With every other fallback off, sharing text still needs an explicit pick.
+      var first = session.nextSelectable(-1, 1)
+      session.select(next[first]?.risky ? -1 : first, 0)
+    }
     session.chosen = chosen && at.index >= 0
   }
 

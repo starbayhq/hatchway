@@ -168,7 +168,7 @@ Feature {
       settings.save(setting, action === "reset" ? settings.defaultOf(setting) : !value)
       return {}
     }
-    if (setting.type === "number") return settings.ask(setting, setting.title, value)
+    if (setting.type === "number" || setting.type === "address") return settings.ask(setting, setting.title, value)
     return { push: { kind: "setting", title: setting.title, key: setting.key } }
   }
 

@@ -94,6 +94,8 @@ var configDefaults = {
   // Web searches (Web.ENGINES), the default first: each is a command, and all
   // of them take whatever was typed.
   webSearches: ["google", "duckduckgo"],
+  // Send drafts only to a Logbook the user chose.
+  logbookUrl: "",
   // File search: the folders to look in, patterns to leave out, and whether hidden files count.
   // .gitignore, .ignore and .fdignore files are followed.
   fileSearchScopes: ["~"],
@@ -129,8 +131,21 @@ function validGeneralValue(key, value) {
   return generalChoices[key].includes(value)
 }
 
+// Logbook's share handler needs a secure browser context. An address
+// names one server, with no sign-in details, path or query.
+function validLogbookUrl(value) {
+  if (value === "") return true
+  const match = /^(https?):\/\/([a-z0-9.-]+|\[::1\])(?::(\d{1,5}))?\/?$/i.exec(value)
+  if (!match || (match[3] && !(Number(match[3]) > 0 && Number(match[3]) <= 65535))) return false
+  const host = match[2].toLowerCase()
+  if (["localhost", "127.0.0.1", "[::1]"].includes(host)) return true
+  return match[1].toLowerCase() === "https" &&
+    host.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+}
+
 function validConfigValue(key, value) {
   if (!configDefaults.hasOwnProperty(key) || typeof value !== typeof configDefaults[key]) return false
+  if (key === "logbookUrl") return validLogbookUrl(value)
   if (Array.isArray(configDefaults[key])) return strings(value)
   if (configChoices[key]) return configChoices[key].includes(value)
   if (key === "currency") return /^(auto|[A-Z]{3})$/.test(value)

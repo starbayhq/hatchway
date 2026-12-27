@@ -29,7 +29,7 @@ function layout(sections, spec) {
       rowKind: kind, itemId: id, title: c.title || "", subtitle: c.subtitle || "", typeLabel: c.typeLabel || "",
       glyph: c.glyph || "", glyphFont: c.glyphFont || "", iconName: c.iconName || "", iconless: !!spec.iconless,
       alias: c.alias || "", hotkey: c.hotkey || "", completion: c.completion || "",
-      checked: !!c.checked, disabled: !!c.disabled, risky: under === "guesses",
+      checked: !!c.checked, disabled: !!c.disabled, risky: under === "guesses" || !!c.manual,
       // No star on what is already under Favorites.
       favorite: (typeof c.favoriteOrder === "number" && under !== "favorites") || !!c.pinned,
       calcInput: c.calcInput || "", calcInputCaption: c.calcInputCaption || "", calcResult: c.calcResult || "", calcResultCaption: c.calcResultCaption || "",
