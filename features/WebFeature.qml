@@ -40,8 +40,17 @@ Feature {
   }
   function commandAbout(candidate) { return [{ label: "URL", value: candidate.url }] }
 
+  // A held row can outlive its destination. Named commands also lag the store
+  // until root search rebuilds. Direct IPC actions have no displayed row.
+  function checkLink(request, url, id) {
+    if ((request.targetUrl !== undefined && request.targetUrl !== url)
+        || (id !== undefined && web.quicklinks.find((q) => q.id === id)?.link !== url))
+      throw new Error("Quicklink changed. Select it again.")
+  }
+
   function run(action, candidate, request) {
     var id = candidate.id.slice("quicklink:".length)
+    if (web.isQuicklink(candidate)) web.checkLink(request, candidate.url, id)
     switch (action) {
       case "open":
         var values = request.arguments
@@ -146,6 +155,7 @@ Feature {
 
   function perform(action, id, request) {
     var row = web.rowFor(id)
+    if (id.startsWith("fallback:quicklink:")) web.checkLink(request, row.url)
     if (action === "save-quicklink") return Web.quicklinkPrompt(row.id ? "" : row.url)
     var target = row.id ? web.target(Web.fill(row.url, { [Web.placeholders(row.url)[0]]: request.query })) : web.target(row.url)
     if (id.startsWith("fallback:quicklink:")) web.host.root.recordVisit(id.slice("fallback:".length), "", request.query)

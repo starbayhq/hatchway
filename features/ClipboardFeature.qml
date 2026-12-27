@@ -89,7 +89,7 @@ Feature {
       case "open":
       case "paste":
       case "copy":
-        history.write(e, action !== "copy")
+        history.host.clipboard.copyEntry(e, action !== "copy")
         return { close: true }
       case "copy-path":
         if (!e.categories.includes("file")) throw new Error("Select a file first")
@@ -171,21 +171,6 @@ Feature {
     else history.host.clipboard.copy(paths.join("\n"))
   }
 
-  // Our own write from the history comes back through the watcher; it moves
-  // the entry up without counting as a new copy.
-  property string writtenHash: ""
-  property double writtenAt: 0
-
-  // Puts an entry back on the clipboard, pasting it into the focused app if asked.
-  function write(e, paste) {
-    history.writtenHash = e.hash
-    history.writtenAt = Date.now()
-    var clipboard = history.host.clipboard
-    if (e.path) clipboard.copyFile(e.path, e.mime, paste)
-    else if (paste) clipboard.paste(e.text, e.mime)
-    else clipboard.copy(e.text, e.mime)
-  }
-
   // Whether you are in an app whose copies aren't recorded. We hear of a copy a
   // moment late and a password manager may close as it copies, so for half a
   // second after you left one nothing is recorded.
@@ -203,16 +188,16 @@ Feature {
   function release() {
     var copy = history.held
     history.held = null
-    if (copy) history.save(copy, true)
+    if (copy) history.save(copy, true, true)
   }
   function record(copy, wanted) {
     history.release()
-    if (history.pasting && copy.hash === history.writtenHash) history.held = copy
-    else history.save(copy, wanted)
+    var own = history.host.clipboard.takeEcho(copy.hash)
+    if (own && wanted && history.pasting) history.held = copy
+    else history.save(copy, wanted, own)
   }
-  function save(copy, wanted) {
+  function save(copy, wanted, own) {
     var now = Date.now()
-    var own = copy.hash === history.writtenHash && now - history.writtenAt < 5000
     if (wanted && (copy.path || copy.text.trim())) history.note((entries) => ClipboardHistory.add(entries, copy, now, own))
     if (!history.entries.some((e) => e.path === copy.path)) history.deleteFiles([copy.path])
   }

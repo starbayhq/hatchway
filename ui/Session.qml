@@ -347,11 +347,10 @@ Item {
       snap.itemId = cells[at].id
       snap.title = session.spec.cellTitle ? session.spec.cellTitle(snap.itemId) : cells[at].title
     }
+    var previous = session.selectedRow
     session.selectedRow = snap
-    // Argument values belong to one command; a different row starts empty.
-    var id = snap ? snap.itemId : ""
-    if (id !== session.argsForId) {
-      session.argsForId = id
+    // A quicklink can change destination without changing its id or arguments.
+    if (snap?.itemId !== previous?.itemId || snap?.targetUrl !== previous?.targetUrl) {
       session.argValues = Object.create(null)
       session.argFocus = -1
     }
@@ -458,7 +457,6 @@ Item {
   property string argsJson: "[]"
   property var argValues: Object.create(null)
   property int argFocus: -1
-  property string argsForId: ""
   onArgFocusChanged: {
     if (session.argFocus >= 0) session.queryField.deselect()
     session.focusField()
@@ -488,7 +486,7 @@ Item {
     if (session.prompt) return { title: session.spec.submitTitle, subject: "submit" }
     if (session.emptyInfo) return session.emptyInfo.action ? { title: session.emptyInfo.action.title, subject: session.emptyInfo.action.id } : null
     var first = session.actionsForSelected()[0]
-    return first ? { title: first.title, subject: session.selectedRow.itemId + "\n" + first.id } : null
+    return first ? { title: first.title, subject: session.selectedRow.itemId + "\n" + first.id + "\n" + session.selectedRow.targetUrl } : null
   }
 
   function performNth(n) {
@@ -516,7 +514,8 @@ Item {
       var missing = RootSearch.missingArgument(session.argDefs, session.argValues)
       if (missing >= 0) { session.argFocus = missing; return }
     }
-    session.request({ id: session.selectedRow.itemId, action: actionId, query: session.rowsQuery, arguments: session.argValues })
+    session.request({ id: session.selectedRow.itemId, targetUrl: session.selectedRow.targetUrl,
+      action: actionId, query: session.rowsQuery, arguments: session.argValues })
   }
 
   function request(payload) {

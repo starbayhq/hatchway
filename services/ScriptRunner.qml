@@ -16,9 +16,11 @@ Item {
   // setsid, so that stopping it reaches everything it started.
   function run(command, args) {
     var run = processComponent.createObject(runner, {
-      script: command, args: args, startedAt: Date.now(),
+      args: args, startedAt: Date.now(),
       command: ["/usr/bin/setsid", "bash", "-lc", runner.wrapper, "script", command.cwd, command.path].concat(args)
     })
+    // createObject reorders object keys. Keep the parsed header intact for Run Again.
+    run.script = command
     run.running = true
     return run
   }
@@ -47,7 +49,7 @@ Item {
       property var raw: ""
       property string output: ""
 
-      readonly property var passwords: run.script.arguments.filter((def) => def.type === "password")
+      readonly property var passwords: (run.script?.arguments || []).filter((def) => def.type === "password")
         .map((def) => run.args[def.position - 1]).filter(Boolean)
       function show() {
         // Only the end of a very long output, from a whole line on.

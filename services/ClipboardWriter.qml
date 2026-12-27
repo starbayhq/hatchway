@@ -21,9 +21,19 @@ Item {
   function copy(text, mime) { writer.send({ text: text, mime: mime }) }
   // Into `window`, or the one you are in.
   function paste(text, mime, window) { writer.send({ text: text, mime: mime, window: window || writer.host.windows.front, paste: true }) }
-  // A file of ours (a Clipboard History image or long text): its path and
-  // MIME type are on the command line, never its contents.
-  function copyFile(path, mime, paste) { writer.send({ file: path, mime: mime, window: writer.host.windows.front, paste: paste }) }
+  function copyEntry(entry, paste) {
+    writer.send({ file: entry.path, text: entry.path ? "" : entry.text, mime: entry.mime,
+      hash: entry.hash, window: writer.host.windows.front, paste: paste })
+  }
+
+  // Only the first matching watcher event belongs to this history write.
+  property var echo: null
+  function takeEcho(hash) {
+    var echo = writer.echo
+    if (!echo || hash !== echo.hash) return false
+    writer.echo = null
+    return Date.now() < echo.until
+  }
 
   // Text is always named as such: left to guess, wl-copy asks xdg-mime, which
   // can't tell for a single character and says binary, so nothing pastes it.
@@ -31,10 +41,12 @@ Item {
     // A blocked clipboard owner must not hold the next copy behind it.
     copier.cancel()
     checker.cancel()
+    writer.echo = item.hash ? { hash: item.hash, until: Date.now() + 5000 } : null
     writer.reopened = false
     writer.pasting = item.paste ? item : null
     writer.run(copier, item, 'exec timeout -k 0.2 2 wl-copy --type "$1"', function(exitCode) {
       if (exitCode) {
+        writer.echo = null
         writer.pasting = null
         writer.report("failure", "Could not copy to the clipboard")
       } else if (!item.paste) writer.report("success", "Copied to Clipboard")

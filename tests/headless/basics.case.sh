@@ -102,4 +102,19 @@ check_output "the stored entry stays unchanged" '["2+2"]' jq -c '[.history[].que
 request '{"op":"toggleOnly","filter":"applications"}' >/dev/null
 check "the Applications shortcut still works" '[.rows[] | select(.itemId | startswith("app:"))] | length' 15
 
+echo "a failed clear keeps calculations in recent searches"
+close_launcher
+open_view builtin:calculator-history
+db=$HEADLESS_DIR/home/.local/share/hatchway/db
+jq '.history += .history' "$db/calculator.json" >"$db/new" && mv "$db/new" "$db/calculator.json"
+check "duplicate calculation IDs block writes" '.toast.title | endswith("has duplicate IDs")' true
+clear_history() { key ctrl+shift+d; check "clearing asks first" .alert "Delete All Entries"; sleep 0.3; key Return; }
+clear_history
+check "clearing failed" .toast.title "Not saved: calculator.json can’t be changed right now"
+check_output "the calculation is still recalled" true jq '.searchHistory | contains(["2+2"])' "$db/frecency.json"
+jq '.history |= unique_by(.id)' "$db/calculator.json" >"$db/new" && mv "$db/new" "$db/calculator.json"
+clear_history
+check "the clear succeeds after repair" .toast.title "History cleared"
+check_output "the cleared query is forgotten" false jq '.searchHistory | contains(["2+2"])' "$db/frecency.json"
+
 exit $headless_fail

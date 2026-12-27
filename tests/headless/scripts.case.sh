@@ -86,6 +86,44 @@ key ctrl+r
 check_output "Run Again keeps its arguments after reopening" abcabc copy_report
 check_output "reopening before the inline refresh time leaves the counter alone" xx cat "$HEADLESS_DIR/ticks"
 
+rm "$HEADLESS_DIR"/{release,scanning}
+key ctrl+r
+check_output "Run Again checks the headers" "" test -f "$HEADLESS_DIR/scanning"
+key Escape
+touch "$HEADLESS_DIR/release"
+check "Escape leaves the output" .view root
+key Return
+type_text x
+key Return
+check_output "only the fresh run appends to the report" abcabcx copy_report
+
+# A command at the same path may now need confirmation.
+close_launcher
+rm "$HEADLESS_DIR"/{release,scanning}
+sed -i 's/@raycast.title Report/@raycast.title Updated Report\n# @raycast.needsConfirmation true/' "$folder/report.sh"
+open_launcher
+check_output "the report rescan is waiting" "" test -f "$HEADLESS_DIR/scanning"
+key ctrl+r
+touch "$HEADLESS_DIR/release"
+check "Run Again rejects a changed command" .toast.title "Script changed or removed. Find it again in Search."
+check_output "the replacement never received saved arguments" abcabcx cat "$HEADLESS_DIR/report"
+key Escape
+check "search has the replacement" .selected.title "Updated Report"
+key Return
+type_text xyz
+key Return
+check "the replacement asks before running" .alert "Updated Report"
+sleep 0.3
+key Return
+check_output "the new run uses fresh arguments" abcabcxxyz copy_report
+key ctrl+r
+check "Run Again asks too" .alert "Updated Report"
+rm "$folder/report.sh"
+sleep 0.3
+key Return
+check "a command removed during confirmation stays stopped" .toast.title "Script changed or removed. Find it again in Search."
+check_output "the last output is still available" abcabcxxyz copy_report
+
 # Start with an inline command due on the first opening, then change its mode.
 close_launcher
 restart_launcher

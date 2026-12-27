@@ -61,6 +61,31 @@ open_launcher
 key ctrl+u
 type_text "tokio"
 check "it takes any typed text too" "$titles" "Search Google|Search DuckDuckGo|Crates|Search Files"
+
+echo "a quicklink changes while its row is held"
+replace_link() {
+  local file=$HEADLESS_DIR/home/.local/share/hatchway/db/quicklinks.json
+  jq --arg link "$1" '.quicklinks[0].link = $link' "$file" >"$file.new" && mv "$file.new" "$file"
+  check_output "the command picked up $1" "$1" current_link
+}
+current_link() { call rootSearch.search '{"query":"crates"}' | jq -r '.data[].rows[] | select(.id | startswith("quicklink:")) | .url'; }
+forget_calls
+key Down Down ctrl+k
+check "the panel holds the old fallback" .panel.actions[0] Crates
+replace_link 'https://other.example.test/{crate}'
+key Return
+check "the old search cannot use the new destination" .toast.style failure
+key ctrl+u
+type_text crates
+key Tab
+type_text "held value"
+replace_link 'https://docs.rs/{crate}'
+key Return
+check "a changed command keeps the argument private" '[.opened,.toast.style,.argValues.crate] | join("|")' 'true|failure|held value'
+key Escape
+check "leaving the argument refreshes the link without reusing its value" '.argValues.crate // "empty"' empty
+check_output "neither replacement opened a browser" "" calls omarchy-launch-browser
+
 key ctrl+u
 type_text "google"
 settle

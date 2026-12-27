@@ -32,11 +32,16 @@ test("well-formed JSON with unusable rows never reaches a view or automatic prun
   }
 })
 
-test("snippets and quicklinks can share titles but deleting one must never target two rows", () => {
-  for (const [name, field] of [["snippets", "text"], ["quicklinks", "link"]]) {
-    const list = ["a", "b"].map((id) => ({ id, title: "Same", [field]: "https://example.org/" + id }))
-    const read = () => Schema.read(JSON.stringify({ [name]: list }), name)
-    assert.deepEqual(read().doc[name], list)
+test("deleting one entry must never target two rows with the same ID", () => {
+  for (const [name, field, row] of [
+    ["snippets", "snippets", (id) => ({ id, title: "Same", text: id })],
+    ["quicklinks", "quicklinks", (id) => ({ id, title: "Same", link: "https://example.org/" + id })],
+    ["calculator", "history", (id) => ({ id, query: id + "+1", result: "4", copy: "4", createdAt: 100 })],
+    ["clipboard", "entries", (id) => ({ id, hash: id, type: "text", text: id, categories: ["text"], updatedAt: 100 })]
+  ]) {
+    const list = ["a", "b"].map(row)
+    const read = () => Schema.read(JSON.stringify({ [field]: list }), name)
+    assert.deepEqual(read().doc[field], list)
     list[1].id = list[0].id
     const bad = read()
     assert.deepEqual([bad.doc, bad.problem], [null, "has duplicate IDs"])
@@ -45,6 +50,7 @@ test("snippets and quicklinks can share titles but deleting one must never targe
 
 test("creating another entry in the same millisecond skips existing IDs", () => {
   assert.equal(Schema.newId([{ id: "z" }, { id: "10" }], 35), "11")
+  assert.equal(Schema.newId([{ id: "35" }, { id: "36" }], 35, 10), "37")
 })
 
 test("clipboard retention needs valid times and pin positions", () => {

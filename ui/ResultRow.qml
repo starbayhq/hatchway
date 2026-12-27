@@ -11,6 +11,7 @@ Item {
   required property int index
   required property string rowKind
   required property string itemId
+  required property string targetUrl
   required property string title
   required property string subtitle
   required property string glyph
@@ -54,7 +55,7 @@ Item {
   // click must not go to whatever took the place.
   function keyAt(x) {
     var cell = row.cells[row.columnAt(x)]
-    return cell ? cell.id : row.itemId
+    return cell ? cell.id : row.itemId + "\n" + row.targetUrl
   }
 
   signal hovered(var mouse)

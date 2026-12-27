@@ -21,8 +21,9 @@ monitor-input-cycle "$1" && echo "Switching display"
 - `inline` shows the first line beside the title and renews it every `refreshTime` (such as `5m`) while Hatchway is open.
   Automatic refresh waits for Hatchway to reread the script headers on opening. Press `↵` to refresh it yourself.
   If an earlier run finishes later, the newer result stays.
-- `fullOutput` shows everything as it arrives. `↵` copies it, `Ctrl+S` stops the script and `Ctrl+R` runs it again. Going
-  back stops the script; closing Hatchway lets it finish.
+- `fullOutput` shows everything as it arrives. `↵` copies it, `Ctrl+S` stops the script and `Ctrl+R` runs it again.
+  Run Again checks the script header before reusing your answers. If the header changed, find the script again
+  in search. Going back stops a running script. Closing Hatchway lets it finish.
 - `needsConfirmation` asks first, and `currentDirectoryPath` sets the folder the script runs in.
 - Scripts need `chmod +x` and a `#!` line. New ones show up the next time you open Hatchway. A malformed argument
   header skips just that script.

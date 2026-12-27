@@ -127,12 +127,28 @@ Feature {
       scripts.runFor(id).running ? { id: "stop", title: "Stop Script", shortcut: "Ctrl S", section: "script", icon: "close" }
         : { id: "run-again", title: "Run Again", shortcut: "Ctrl R", section: "script", icon: "run" }, scripts.editAction]
   }
-  function confirmation(action, id) { return action === "run-again" ? scripts.question(scripts.runFor(id).script) : null }
+  readonly property string changed: "Script changed or removed. Find it again in Search."
+  function matchesRun(run) {
+    var current = source.commands.find((c) => c.path === run.script.path)
+    return JSON.stringify(current) === JSON.stringify(run.script)
+  }
+  function confirmation(action, id) {
+    if (action !== "run-again") return null
+    var run = scripts.runFor(id)
+    if (!source.scanning && !scripts.matchesRun(run)) throw new Error(scripts.changed)
+    return scripts.question(run.script)
+  }
   function perform(action, id) {
     var run = scripts.runFor(id)
     if (action === "edit-script") return scripts.edit(run.script.path)
     if (action === "stop") run.stop()
-    if (action === "run-again") scripts.start(run.script, run.args)
+    // Headers may have changed while the question was open. Reuse arguments
+    // only for the same command and while its output is still on screen.
+    if (action === "run-again") source.refresh(function() {
+      if (run !== scripts.runFor(id) || !run.watched || run.running) return
+      if (!scripts.matchesRun(run)) scripts.host.toast("failure", scripts.changed)
+      else scripts.start(run.script, run.args)
+    })
     if (action !== "copy-output") return {}
     if (!run.output) return { toast: { style: "failure", title: "No output to copy" } }
     scripts.host.clipboard.copy(run.output)

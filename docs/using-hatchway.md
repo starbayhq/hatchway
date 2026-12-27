@@ -108,6 +108,8 @@ any waiting keystrokes. Reopen **Search Files** to retry, or type a path to brow
   The three of these you use most also take what you typed, below the results.
   To reuse a link, select it and press `Ctrl+K` → **Duplicate Quicklink**. Give the copy a new name.
   It keeps the address and placeholders, and you can edit it independently.
+  If the address changes while you fill in a field or use the actions panel, Hatchway asks you to
+  select the quicklink again before sending any text.
 
 `Tab` moves from the search into the fields a command or quicklink asks for.
 

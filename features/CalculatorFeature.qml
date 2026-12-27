@@ -3,6 +3,7 @@ import "../services"
 import "../core/Calculator.js" as Calculator
 import "../core/CalculatorRows.js" as Rows
 import "../core/RootSearch.js" as RootSearch
+import "../core/Schema.js" as Schema
 
 // The calculator above the root results, and Calculator History.
 Feature {
@@ -104,8 +105,9 @@ Feature {
           calculator.host.root.remember(gone.query)
         } }] } }
       case "delete-all-entries":
-        calculator.host.root.forget(calculator.history.map((h) => h.query))
+        var queries = calculator.history.map((h) => h.query)
         calculator.update(() => [])
+        calculator.host.root.forget(queries)
         return { toast: { style: "success", title: "History cleared" } }
     }
     var entry = calculator.entryFor(id, request)
@@ -113,7 +115,7 @@ Feature {
     if (["open", "copy-answer", "paste-answer", "copy-question-answer"].indexOf(action) < 0) throw new Error("Unknown action " + action)
     if (!entry.id) {
       const now = Date.now()
-      store.note((doc) => { doc.history = Calculator.pushHistory(doc.history, { id: String(now), query: entry.query, result: entry.result, copy: entry.copy, kind: entry.kind }, now) })
+      store.note((doc) => { doc.history = Calculator.pushHistory(doc.history, { id: Schema.newId(doc.history, now, 10), query: entry.query, result: entry.result, copy: entry.copy, kind: entry.kind }, now) })
       calculator.host.root.remember(entry.query)
     }
     if (action === "paste-answer") {

@@ -11,9 +11,12 @@ Item {
   property var commands: []
   readonly property bool scanning: scan.running
 
-  function refresh() {
+  function refresh(after) {
     if (!source.directory) return
-    scan.queue({ script: source.scanScript, parameters: [source.directory], done: source.readCommands })
+    scan.queue({ script: source.scanScript, parameters: [source.directory], done: function(text) {
+      source.readCommands(text)
+      after?.()
+    } })
   }
   Script { id: scan }
 

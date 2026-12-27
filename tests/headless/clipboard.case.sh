@@ -94,16 +94,20 @@ echo "pasting a long entry"
 seq 1 3000 | set_clipboard
 check_output "the full entry is on disk" true jq -r '.entries[0].bytes > 8192' "$store"
 file=$(jq -r '.entries[0].path' "$store")
+copied_at=$(jq '.entries[0].updatedAt' "$store")
 check_output "history and its files stay private" $'700\n600\n600' stat -c %a "${file%/*}" "$store" "$file"
 open_view builtin:clipboard-history
 key Return
 same_text() { background_text | cmp -s - <(seq 1 3000; echo); }
 check_output "the window receives more than the preview" "" same_text
+check_output "the paste moves the entry up without counting as a copy" true jq ".entries[0] | .updatedAt > $copied_at and .copyCount == 1" "$store"
 
 open_view builtin:clipboard-history
 rm "$file"
 key ctrl+Return
 check "a missing file reports a failed copy" .hud "Could not copy to the clipboard"
+seq 1 3000 | set_clipboard
+check_output "a failed write leaves the next copy to its app" 2 jq '.entries[0].copyCount' "$store"
 
 echo "a file list longer than the preview"
 printf 'file:///tmp/item%%20%d.txt\r\n' {1..500} | wl-copy --type text/uri-list >/dev/null 2>&1
@@ -136,5 +140,13 @@ check "an existing exclusion is not offered again" .panel.actions '[]'
 key Escape ctrl+t Return
 check "Undo leaves the original entry" '[.toast.title,.selected.title] | join("|")' 'Removed from Private Apps|private test'
 check_output "Undo restores the default exclusions" false jq 'has("clipboardDisabledApplications")' "$config"
+
+echo "copying the same text again after a history write"
+copy "another entry"
+key ctrl+Return
+source_count() { jq -r '.entries[0] | [.source.appId, .copyCount] | join("|")' "$store"; }
+check_output "the history write keeps the original source and count" 'org.example.Files|1' source_count
+printf 'private test' | set_clipboard
+check_output "a fresh copy immediately updates the source and count" 'org.example.TextEditor|2' source_count
 
 exit $headless_fail

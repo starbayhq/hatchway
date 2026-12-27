@@ -60,8 +60,8 @@ two months after you last opened it, or three if you opened it often. What it ca
 Your history and settings are JSON files in `~/.local/share/hatchway` and `~/.config/hatchway`, one for each kind, that
 only you can read. Writes are atomic. A file that Hatchway can’t read, or that a newer version wrote, is left as it is.
 If a list or one of its entries has the wrong format, Hatchway keeps the last usable copy in memory, or starts
-that list empty. The same applies when two snippets or two quicklinks share an ID, since a deletion would
-otherwise remove both. Once you repair the file, saving resumes.
+that list empty. The same applies to duplicate IDs within snippets, quicklinks, Calculator History or
+Clipboard History, since deleting one entry could otherwise remove both. Once you repair the file, saving resumes.
 Nothing is encrypted: Omarchy encrypts the whole disk by default, and a key beside the files would add little.
 
 Other users of a computer can see every program’s arguments. That is why what you type or copy goes to other programs on

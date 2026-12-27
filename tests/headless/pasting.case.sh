@@ -57,12 +57,15 @@ check_background "really" 25
 
 echo "a new paste while the old clipboard write is stuck"
 background_text clear >/dev/null
+store=$HEADLESS_DIR/home/.local/share/hatchway/db/clipboard.json
+printf 'stalled text' | set_clipboard
+check_output "the source entry is ready" "stalled text" jq -r '.entries[0].text' "$store"
 touch "$HEADLESS_DIR/stall"
-open_launcher
-type_text "8 * 4"
-key ctrl+Return
+open_view builtin:clipboard-history
+key Return
 check_output "the first write is waiting" "" test -f "$HEADLESS_DIR/stalled"
 open_launcher
+key shift+Escape
 type_text "7 * 7"
 key ctrl+Return
 WAIT_TIMEOUT=1300 check_background "the next paste does not wait for the first" 49
@@ -70,6 +73,8 @@ rm -f "$HEADLESS_DIR/stalled"
 sleep 0.2
 check_output "the old write cannot replace it" 49 get_clipboard
 check_background "and only one paste arrived" 49
+printf 'stalled text' | set_clipboard
+check_output "a superseded paste no longer owns a matching copy" 2 jq '.entries[] | select(.text == "stalled text").copyCount' "$store"
 
 echo "another copy while the paste is being checked"
 hold --no-newline
