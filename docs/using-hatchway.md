@@ -76,6 +76,7 @@ for two to three months. The pane on the right shows text, pictures, videos and 
 from `poppler`.
 
 Type a path to walk through folders: start with `~/` or `/`, and press `Tab` to go into the selected one.
+Use `Ctrl+K` → **Copy File Name** or **Copy Folder Name** for just the name, including any extension.
 
 There is no index and nothing runs in the background: `fd` lists the names afresh when you open the view.
 Remove every entry under **Folders to Search** to stop scanning. You can still browse by path and open recent files.
@@ -95,6 +96,8 @@ Changes to the folders and exclusions take effect when you return from Settings.
 - **Searches.** Google and DuckDuckGo take what you typed. Under Search Engines in [Settings](settings.md) you can
   add Brave, Kagi, Startpage, Ecosia, Bing, Qwant, Wikipedia, YouTube and GitHub, and choose which one is on top.
 - **Addresses.** Type `github.com/omarchy` or `localhost:3000` and `↵` opens it.
+- **Save as Quicklink.** Select a web address in search or Clipboard History, press `Ctrl+K` and choose
+  **Save as Quicklink**. Give it a name and press `↵`. The address stays unopened and the clipboard stays as it was.
 - **Quicklinks** are your own links. **Create Quicklink** takes a name and a web address, a file or an app link like
   `mailto:me@example.com`. Put `{query}` or any other word in braces in a web address, such as
   `https://docs.rs/releases/search?query={crate}` or `localhost:3030?find={query}`, and Hatchway asks for it when you open the link.
@@ -137,7 +140,8 @@ turn recording off in [Settings](settings.md). The history is on your disk, read
 ## Emoji and symbols
 
 **Search Emoji & Symbols** finds every Unicode 17 emoji by name, or by a word like `lol`, `congrats` or `ship`. The
-ones you pinned and used recently come first. The action panel (`Ctrl+K`) sets the skin tone for all of them.
+ones you pinned and used recently come first. On a pin, press `Ctrl+K` and choose **Move Pin Earlier** or
+**Move Pin Later** to change its place in Pinned. The same panel sets the skin tone for all emoji.
 
 ## Switch theme
 
@@ -147,6 +151,9 @@ Your Omarchy themes with a preview. `↵` applies one.
 
 **Create Snippet** saves text you use a lot, and `Ctrl+S` in Clipboard History saves an entry as one. Find it in the
 search or in **Search Snippets**: `↵` pastes it, `Ctrl+↵` copies, `Ctrl+E` edits it in your editor.
+
+Press `Ctrl+K` → **Duplicate Snippet** to save an independent copy under a new name. **Copy Snippet Template**
+puts the original text on the clipboard. Both keep placeholders exactly as written.
 
 Placeholders are filled in as you paste: `{clipboard}`, `{date}`, `{time}`, `{datetime}`, `{day}`, and
 `{argument name="Name" default="you"}`, which Hatchway asks for. Dates take a format and an offset:

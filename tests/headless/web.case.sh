@@ -124,6 +124,39 @@ type_text "steel frame"
 key Return
 check_output "the browser gets the filled link" "url=http://localhost:3030?find=steel%20frame" opened
 close_launcher
+
+echo "saving an address without opening it"
+save_link() { key ctrl+k; type_text "save as quicklink"; key Return; }
+last_link() { call quicklinks.getAll | jq -r '.data[-1] | .title + " " + .link'; }
+forget_calls
+open_launcher
+type_text "example.org/guide?x=1&y=2#intro"
+save_link
+check "only a name is needed" '[.view,.query] | join("|")' 'quicklink|'
+key Return
+check "an empty name is refused" .toast.title "Type a name first"
+type_text "Guide"
+key Return
+check "saving returns to search" .view root
+check_output "a bare address keeps its query and fragment" "Guide https://example.org/guide?x=1&y=2#intro" last_link
+close_launcher
+printf %s https://example.org/reference | set_clipboard
+open_view builtin:clipboard-history
+type_text "reference"
+check "the link is selected" .selected.title https://example.org/reference
+save_link
+key Escape
+check "cancelling returns to the copy" .view clipboard
+save_link
+check "a copied link also asks for a name" .view quicklink
+printf %s "a newer copy" | set_clipboard
+type_text "Reference"
+key Return
+check_output "a later copy cannot replace the chosen link" "Reference https://example.org/reference" last_link
+check_output "saving leaves the clipboard alone" "a newer copy" get_clipboard
+check_output "neither save opened a browser" "" calls omarchy-launch-browser
+close_launcher
+
 dirs=("$HEADLESS_DIR"/home/{.config,.cache,.local/share}/hatchway "$HEADLESS_DIR/run/hatchway")
 [[ ! -d $HEADLESS_DIR/home/.local/state/hatchway ]] || dirs+=("$HEADLESS_DIR/home/.local/state/hatchway")
 readable=$(find "${dirs[@]}" -perm /077 ! -type l) || bad "could not check file permissions"

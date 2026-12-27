@@ -3,6 +3,7 @@ import Quickshell
 import "../services"
 import "../core/ClipboardHistory.js" as ClipboardHistory
 import "../core/RootSearch.js" as RootSearch
+import "../core/Web.js" as Web
 
 // Clipboard History: what was copied, ready to paste again.
 Feature {
@@ -45,7 +46,7 @@ Feature {
 
   function actions(id) {
     var notebook = history.host.notebook
-    return ClipboardHistory.actionsFor(history.entryFor(id), history.host.activeApp()?.name, notebook.rowId, notebook.origin)
+    return ClipboardHistory.actionsFor(history.entryFor(id), history.host.activeApp()?.name, notebook.rowId, notebook.origin, Web)
   }
   function detail(id) { return ClipboardHistory.detail(history.entryFor(id)) }
   function about(id) { return history.detail(id).info }
@@ -80,6 +81,9 @@ Feature {
         history.host.openTarget(ClipboardHistory.filePaths(e.text)[0] || ClipboardHistory.linkOf(e))
         return { close: true }
       case "save-snippet": return { push: { kind: "snippet", title: "Save as Snippet", snippet: { text: e.text } } }
+      case "save-quicklink":
+        if (!ClipboardHistory.canShare(e)) throw new Error("Select a complete web address")
+        return Web.quicklinkPrompt(e.text)
       case "pin":
       case "unpin":
         history.update((entries) => ClipboardHistory.setPinned(entries, e.id, action === "pin"), e.id)

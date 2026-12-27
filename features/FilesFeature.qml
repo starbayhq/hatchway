@@ -131,7 +131,8 @@ Feature {
         Quickshell.execDetached(["uwsm-app", "--", "xdg-terminal-exec", "--dir=" + folder])
         return { close: true }
       case "copy-path":
-        files.host.clipboard.copy(file.path)
+      case "copy-name":
+        files.host.clipboard.copy(action === "copy-name" ? file.name : file.path)
         return { close: true, hud: "Copied to Clipboard" }
       case "copy-file":
         files.host.clipboard.copy(Files.fileUri(file.path) + "\r\n", "text/uri-list")

@@ -48,6 +48,15 @@ function fill(template, values) {
 
 // ---------------------------------------------------------- quicklinks
 
+var SAVE_QUICKLINK = { id: "save-quicklink", title: "Save as Quicklink", section: "save", icon: "link" }
+
+// Keep the chosen address with the prompt, even if another copy arrives.
+function quicklinkPrompt(text) {
+  const address = parseAddress(text)
+  if (!address) throw new Error("That doesn’t look like a link")
+  return { push: { kind: "quicklink", field: "title", title: SAVE_QUICKLINK.title, link: address.url } }
+}
+
 // {link} for what was typed as a quicklink's address, or {error}. A web address
 // may have {placeholders}; a file or an app link opens as it is, because it
 // travels on a command line, where typed text must not go.
@@ -160,5 +169,5 @@ function logbookPage(origin, text) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { ENGINES, engines, placeholders, fill, parseTarget, parseAddress, redirectPage, logbookPage }
+  module.exports = { ENGINES, engines, placeholders, fill, parseTarget, parseAddress, SAVE_QUICKLINK, quicklinkPrompt, redirectPage, logbookPage }
 }

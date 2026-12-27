@@ -79,6 +79,11 @@ Feature {
         writer.edit(s)
         return { close: true }
       case "edit-title": return { push: { kind: "snippet", title: "Rename " + s.title, value: s.title, snippet: { id: s.id } } }
+      case "duplicate": return { push: { kind: "snippet", title: "Duplicate " + s.title, snippet: { text: s.text } } }
+      case "copy-template":
+        clipboardReader.cancel()
+        snippets.host.clipboard.copy(s.text)
+        return { close: true, hud: "Copied to Clipboard" }
       case "delete-entry":
         store.update(function(doc) { doc.snippets = doc.snippets.filter(function(x) { return x.id !== s.id }) })
         var draft = snippets.watching(s.id)

@@ -244,7 +244,7 @@ function linkOf(entry) {
 
 // Keys follow the rest of Hatchway: Ctrl+Shift+P pins, Ctrl+D / Ctrl+Shift+D
 // delete, as in Calculator History.
-function actionsFor(entry, appName, draftId, origin) {
+function actionsFor(entry, appName, draftId, origin, web) {
   const pinned = isPinned(entry), isFile = entry.categories.includes("file")
   const list = [
     { id: "paste", title: "Paste to " + (appName || "Active App"), shortcut: "↵", section: "primary", icon: "paste" },
@@ -252,6 +252,7 @@ function actionsFor(entry, appName, draftId, origin) {
   ]
   if (isFile || linkOf(entry)) list.push({ id: "open-link", title: isFile ? "Open File" : "Open in Browser", shortcut: "Ctrl O", section: "primary", icon: "open" })
   if (!isFile && !entry.path) list.push({ id: "save-snippet", title: "Save as Snippet", shortcut: "Ctrl S", section: "save", icon: "snippet" })
+  if (web && canShare(entry) && web.parseAddress(entry.text)?.sure) list.push(web.SAVE_QUICKLINK)
   if (draftId && canShare(entry)) list.push({ id: draftId, title: "Add to Logbook", subtitle: origin, section: "save", icon: "edit" })
   return list.concat([
     { id: pinned ? "unpin" : "pin", title: pinned ? "Unpin Entry" : "Pin Entry", shortcut: "Ctrl Shift P", section: "pin", icon: pinned ? "unpin" : "pin" },

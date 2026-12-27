@@ -22,6 +22,24 @@ test("without text: pinned, recent, then the categories; a filter leaves one", (
   assert.deepEqual(Emoji.sections(list, "", { ...state, filter: "Flags" }).map((s) => s.title), ["Flags"])
 })
 
+test("moving a pin swaps visible neighbors by base symbol and rejects a stale action", () => {
+  const pinned = ["👋", "missing", "🌱", "💙"], positions = Emoji.positions(list)
+  const moves = (symbol) => {
+    const row = Emoji.candidate(list[positions[symbol]], "medium", pinned)
+    return Emoji.actionsFor(row, "medium", pinned, positions).filter(a => a.id.startsWith("pin-")).map(a => a.id)
+  }
+  assert.deepEqual(moves("🔥"), [])
+  assert.deepEqual(moves("🌱"), ["pin-earlier:👋", "pin-later:💙"])
+  assert.deepEqual(moves("💙"), ["pin-earlier:🌱"])
+  const later = moves("👋")
+  assert.deepEqual(later, ["pin-later:🌱"])
+  Emoji.movePin(pinned, positions, "👋", later[0])
+  assert.deepEqual(pinned, ["🌱", "missing", "👋", "💙"])
+  assert.throws(() => Emoji.movePin(pinned, positions, "👋", later[0]), /changed/)
+  Emoji.movePin(pinned, positions, "👋", moves("👋")[0])
+  assert.deepEqual(pinned, ["👋", "missing", "🌱", "💙"])
+})
+
 test("the grid keeps only tile data while lookups and search still return full names", () => {
   const { list } = Emoji.parse(JSON.stringify({ groups: ["People"], emoji: [
     ["👋", "waving hand", 0, 1, "bye hello wave"], ["🤷", "person shrugging", 0, 1, "doubt"]

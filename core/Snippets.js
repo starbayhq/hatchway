@@ -108,6 +108,8 @@ function actionsFor(appName) {
     { id: "copy", title: "Copy to Clipboard", shortcut: "Ctrl ↵", section: "primary", icon: "copy" },
     { id: "edit-text", title: "Edit in Your Editor", shortcut: "Ctrl E", section: "edit", icon: "edit" },
     { id: "edit-title", title: "Rename Snippet", shortcut: "", section: "edit", icon: "edit" },
+    { id: "duplicate", title: "Duplicate Snippet", section: "edit", icon: "snippet" },
+    { id: "copy-template", title: "Copy Snippet Template", section: "edit", icon: "copy" },
     { id: "delete-entry", title: "Delete Snippet", shortcut: "Ctrl D", section: "edit", icon: "remove", destructive: true }
   ]
 }

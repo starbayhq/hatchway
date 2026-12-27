@@ -122,16 +122,41 @@ function candidate(e, tone, pinned, grid) {
   }
 }
 
+// Skip symbols missing from this catalog, leaving their saved slots alone.
+function pinNeighbor(pinned, positions, symbol, step) {
+  var at = pinned.indexOf(symbol)
+  if (at < 0) return -1
+  for (var i = at + step; i >= 0 && i < pinned.length; i += step)
+    if (positions[pinned[i]] !== undefined) return i
+  return -1
+}
+
+function movePin(pinned, positions, symbol, action) {
+  var parts = action.split(":")
+  var to = pinNeighbor(pinned, positions, symbol, parts[0] === "pin-earlier" ? -1 : 1)
+  if (to < 0 || pinned[to] !== parts[1]) throw new Error("Pinned emoji have changed")
+  pinned[pinned.indexOf(symbol)] = pinned[to]
+  pinned[to] = symbol
+}
+
 // tone: the current skin tone, offered as "Skin Tone: …" actions.
-function actionsFor(c, tone) {
-  return [
+function actionsFor(c, tone, pinned, positions) {
+  var list = [
     { id: "paste", title: "Paste to Active App", shortcut: "↵", section: "primary", icon: "paste" },
     { id: "copy", title: "Copy to Clipboard", shortcut: "Ctrl ↵", section: "primary", icon: "copy" },
     { id: "copy-name", title: "Copy Name", shortcut: "Ctrl Shift C", section: "copy", icon: "copy" },
-    { id: c.pinned ? "unpin" : "pin", title: c.pinned ? "Unpin Emoji" : "Pin Emoji", shortcut: "Ctrl Shift P", section: "pin", icon: c.pinned ? "unpin" : "pin" },
+    { id: c.pinned ? "unpin" : "pin", title: c.pinned ? "Unpin Emoji" : "Pin Emoji", shortcut: "Ctrl Shift P", section: "pin", icon: c.pinned ? "unpin" : "pin" }
+  ]
+  if (c.pinned && pinned) {
+    var symbol = c.id.slice("emoji:".length)
+    var before = pinNeighbor(pinned, positions, symbol, -1), after = pinNeighbor(pinned, positions, symbol, 1)
+    if (before >= 0) list.push({ id: "pin-earlier:" + pinned[before], title: "Move Pin Earlier", section: "pin", icon: "up" })
+    if (after >= 0) list.push({ id: "pin-later:" + pinned[after], title: "Move Pin Later", section: "pin", icon: "down" })
+  }
+  return list.concat([
     { id: "remove-recent", title: "Remove from Recently Used", shortcut: "Ctrl D", section: "delete", icon: "remove", destructive: true },
     { id: "clear-recent", title: "Clear Recently Used", shortcut: "Ctrl Shift D", section: "delete", icon: "removeAll", destructive: true }
-  ].concat(TONES.map(function(t) {
+  ], TONES.map(function(t) {
     return { id: "tone:" + t.id, title: "Skin Tone: " + t.title, shortcut: "", section: "tone", icon: t.id === tone ? "chosen" : "choice" }
   }))
 }
@@ -150,6 +175,6 @@ if (typeof module !== "undefined") {
   module.exports = {
     COLUMNS: COLUMNS, TONES: TONES,
     parse: parse, positions: positions, applyTone: applyTone,
-    sections: sections, candidate: candidate, actionsFor: actionsFor, aboutFor: aboutFor
+    sections: sections, candidate: candidate, actionsFor: actionsFor, movePin: movePin, aboutFor: aboutFor
   }
 }

@@ -1,6 +1,7 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
 const C = require("../core/ClipboardHistory.js")
+const Web = require("../core/Web.js")
 
 const DAY = 86400000
 const now = new Date(2026, 10, 4, 15, 0).getTime()
@@ -14,16 +15,18 @@ test("tells links, colors and files from text", () => {
   assert.deepEqual(["#1e1e2ecc", "rgba(1, 2, 3, 50%)"].map(C.colorHex), ["#cc1e1e2e", "#80010203"], "Qt wants the alpha first")
 })
 
-test("only complete text and links offer a draft, with Paste still first", () => {
-  const actions = (copy, id) => C.actionsFor(C.add([], copy, now)[0], "App", id).map(a => a.id)
+test("only complete text and links offer a draft or quicklink, with Paste still first", () => {
+  const actions = (copy, id) => C.actionsFor(C.add([], copy, now)[0], "App", id, "", Web).map(a => a.id)
   for (const copy of [text("a note"), text("https://example.org")]) {
     const list = actions(copy, "draft")
     assert.equal(list[0], "paste")
     assert.ok(list.includes("draft"))
     assert.deepEqual(list.filter(id => id !== "draft"), actions(copy))
   }
-  for (const copy of [text("file:///tmp/example"), { ...text("preview"), path: "/long" }, { type: "image", path: "/image" }])
-    assert.ok(!actions(copy, "draft").includes("draft"))
+  for (const copy of [text("file:///tmp/example"), { ...text("https://example.org"), path: "/long" }, { type: "image", path: "/image" }])
+    assert.ok(!actions(copy, "draft").some(id => id === "draft" || id === "save-quicklink"))
+  for (const link of ["https://example.org", "localhost:8080/docs"]) assert.ok(actions(text(link)).includes("save-quicklink"))
+  for (const other of ["readme.md", "a note", "https://x:99999", "javascript:alert(1)"]) assert.ok(!actions(text(other)).includes("save-quicklink"))
 })
 
 test("a second copy counts and moves up; what the launcher copies itself doesn't count", () => {

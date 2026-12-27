@@ -141,6 +141,7 @@ function actionsFor(file) {
     { id: "terminal", title: "Open Terminal Here", shortcut: "Ctrl Shift T", section: "primary", icon: "terminal" },
     { id: "copy-path", title: "Copy Path", shortcut: "Ctrl Shift C", section: "copy", icon: "copy" },
     { id: "copy-file", title: file.folder ? "Copy Folder" : "Copy File", shortcut: "Ctrl Alt C", section: "copy", icon: "copy" },
+    { id: "copy-name", title: file.folder ? "Copy Folder Name" : "Copy File Name", section: "copy", icon: "copy" },
     { id: "trash", title: "Move to Trash", shortcut: "Ctrl D", section: "delete", icon: "remove", destructive: true }
   ]
 }

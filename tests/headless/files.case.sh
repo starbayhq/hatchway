@@ -57,7 +57,14 @@ check "Tab goes into the one selected" '.query' "~/Documents/"
 check "folders come first" "$names" 'taxes|odd $(touch pwned) "name".txt|old report.txt|report.txt'
 key Down
 check_output "an odd name is only a name" '$(touch pwned)' detail .text
+copy_name() { key ctrl+k; type_text "$1"; key Return; check_output "$1" "$2" get_clipboard; }
+copy_name "Copy File Name" 'odd $(touch pwned) "name".txt'
 [[ -e $HEADLESS_DIR/home/pwned || -e $HEADLESS_DIR/pwned ]] && bad "a file name ran as a command" || pass "and runs nothing"
+open_view builtin:search-files
+type_text "~/Doc"
+check "a folder can be selected again" .selected.title Documents
+copy_name "Copy Folder Name" Documents
+open_view builtin:search-files
 
 grep -iE 'report|readme|logo|documents' "$HEADLESS_DIR/calls.log" && bad "a search or a name is on a command line" || pass "no search or name is on a command line"
 

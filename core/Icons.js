@@ -27,6 +27,7 @@ var GLYPHS = {
   pin: "\udb81\udc03",                 // nf-md-pin
   unpin: "\udb81\udc04",               // nf-md-pin_off
   snippet: "\uf10d",                   // nf-fa-quote_left
+  link: "\uf0c1",                      // nf-fa-link
   theme: "\uf1fc",                     // nf-fa-paintbrush
   folder: "\uf07c",                    // nf-fa-folder_open
   reveal: "\uf07b",                    // nf-fa-folder

@@ -35,6 +35,19 @@ click $(tile 20)
 check "the tile itself still works" .opened false
 check_output "and copies the selected emoji" 🥑 get_clipboard
 
+echo "moving pins"
+call emojiPicker.pin '{"symbol":"🥑"}' >/dev/null
+call emojiPicker.pin '{"symbol":"🌱"}' >/dev/null
+open_view builtin:emoji-picker
+check "the first pin is selected" .selected.itemId emoji:🥑
+key ctrl+k
+type_text "move pin later"
+key Return
+check "the moved pin stays selected" .selected.itemId emoji:🥑
+key Left
+check "the next pin took its place" .selected.itemId emoji:🌱
+close_launcher
+
 echo "direct hotkeys"
 open_view builtin:emoji-picker
 type_text avocado

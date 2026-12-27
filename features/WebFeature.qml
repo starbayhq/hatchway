@@ -86,14 +86,16 @@ Feature {
   function viewSpec(view) {
     var naming = view.field === "title"
     return {
-      layout: "prompt", placeholder: naming ? "Type a name, then press ↵" : "Type a link, then press ↵", submitTitle: naming ? "Save Name" : "Save Link",
-      empty: { glyph: "\uf0c1", title: view.title, message: naming ? "The name to search for." : "Put {query} where the text you type should go." }
+      layout: "prompt", placeholder: naming ? "Type a name, then press ↵" : "Type a link, then press ↵",
+      submitTitle: view.link ? "Save Quicklink" : naming ? "Save Name" : "Save Link",
+      empty: { glyph: "\uf0c1", title: view.link || view.title, message: naming ? "The name to search for." : "Put {query} where the text you type should go." }
     }
   }
 
   function submit(view, text) {
-    if (!web.quicklinks.some((q) => q.id === view.quicklink)) throw new Error("This quicklink is gone")
     if (view.field === "title" && !text.trim()) throw new Error("Type a name first")
+    if (view.link) return Object.assign({ pop: true }, web.create(text, view.link))
+    if (!web.quicklinks.some((q) => q.id === view.quicklink)) throw new Error("This quicklink is gone")
     web.save({ id: view.quicklink, [view.field]: view.field === "title" ? text.trim() : web.target(text) })
     return { pop: true, toast: { style: "success", title: "Quicklink saved" } }
   }
@@ -131,7 +133,7 @@ Feature {
     var row = web.rowFor(id)
     if (row.id) return [{ id: "open", title: row.title, shortcut: "↵", section: "primary", icon: "search" }]
     return [{ id: "open", title: "Open Link", shortcut: "↵", section: "primary", icon: "open" },
-      { id: "copy-link", title: "Copy Link", shortcut: "Ctrl Shift C", section: "copy", icon: "copy" }]
+      { id: "copy-link", title: "Copy Link", shortcut: "Ctrl Shift C", section: "copy", icon: "copy" }, Web.SAVE_QUICKLINK]
   }
   function about(id) {
     var row = web.rowFor(id)
@@ -140,6 +142,7 @@ Feature {
 
   function perform(action, id, request) {
     var row = web.rowFor(id)
+    if (action === "save-quicklink") return Web.quicklinkPrompt(row.id ? "" : row.url)
     var target = row.id ? web.target(Web.fill(row.url, { [Web.placeholders(row.url)[0]]: request.query })) : web.target(row.url)
     if (id.startsWith("fallback:quicklink:")) web.host.root.recordVisit(id.slice("fallback:".length), "", request.query)
     else web.host.root.remember(request.query)

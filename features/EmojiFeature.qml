@@ -66,7 +66,7 @@ Feature {
     return Emoji.candidate(emoji.entryFor(id), emoji.history.skinTone, emoji.history.pinned)
   }
 
-  function actions(id) { return Emoji.actionsFor(emoji.candidateFor(id), emoji.history.skinTone) }
+  function actions(id) { return Emoji.actionsFor(emoji.candidateFor(id), emoji.history.skinTone, emoji.history.pinned, emoji.catalog.positions) }
   function about(id) { return Emoji.aboutFor(emoji.candidateFor(id), emoji.entryFor(id)) }
   function confirmation(action) {
     return action === "clear-recent" ? { title: "Clear Recently Used", message: "This forgets every emoji you have pasted or copied.", primary: "Clear", destructive: true } : null
@@ -77,6 +77,10 @@ Feature {
     if (action.indexOf("tone:") === 0) {
       emoji.setTone(action.slice("tone:".length))
       return { toast: { style: "success", title: "Skin tone set" } }
+    }
+    if (action.startsWith("pin-earlier:") || action.startsWith("pin-later:")) {
+      store.update(function(doc) { Emoji.movePin(doc.pinned, emoji.catalog.positions, symbol, action) })
+      return { toast: { style: "success", title: "Pin moved" } }
     }
     switch (action) {
       case "open":

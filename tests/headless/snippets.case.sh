@@ -21,7 +21,8 @@ settle
 key Tab
 type_text "Greeting"
 key Tab
-type_text 'Dear {argument name="name"}, re: {clipboard}'
+template='Dear {argument name="name"}, re: {clipboard}'
+type_text "$template"
 key Return
 check "one is created" .toast.title "Greeting created"
 close_launcher
@@ -85,6 +86,31 @@ key ctrl+Return
 check_output "Ctrl+Enter copies the full snippet after a retry" "Dear Ada, re: original" get_clipboard
 check_output "the reader and writer release both copies" true request '{"op":"scriptsIdle"}'
 
+echo "working with the unfilled template"
+rm -f "$HEADLESS_DIR/reading"
+touch "$HEADLESS_DIR/delay"
+open_launcher
+key shift+Escape ctrl+u
+type_text "hello"
+check "the original is in root search" .selected.title Hello
+key ctrl+k
+type_text duplicate
+key Return
+check "duplication asks only for a name" '[.view,.query] | join("|")' 'snippet|'
+type_text "Salutation"
+key Return
+check_output "a distinct snippet keeps the template" true jq '.snippets | length == 2 and .[1].id != .[0].id and .[1].text == .[0].text' "$db/snippets.json"
+check_output "duplication leaves the clipboard alone" "Dear Ada, re: original" get_clipboard
+open_view builtin:search-snippets
+type_text salutation
+check "the copy has its own name" .selected.title Salutation
+key ctrl+k
+type_text template
+key Return
+check_output "copying a template preserves its placeholders" "$template" get_clipboard
+[[ ! -e $HEADLESS_DIR/reading ]] || bad "a template action read the clipboard"
+rm -f "$HEADLESS_DIR/delay"
+
 echo "two drafts in the editor"
 id=$(jq -r '.snippets[0].id' "$db/snippets.json")
 draft=$HEADLESS_DIR/run/hatchway/snippet-$id.txt
@@ -124,9 +150,10 @@ key Return ctrl+a
 type_text "New name"
 check "a rename is in progress" .view snippet
 call rootSearch.performAction "{\"id\":\"snippet:$id\",\"action\":\"delete-entry\"}" >/dev/null
-check_output "the snippet was deleted" 1 jq '.snippets | length' "$db/snippets.json"
+check_output "the snippet was deleted" 2 jq '.snippets | length' "$db/snippets.json"
 key Return
 check "an old rename cannot recreate it" .toast.title "This snippet is gone"
-check_output "no incomplete row was saved" 1 jq '.snippets | length' "$db/snippets.json"
+check_output "no incomplete row was saved" 2 jq '.snippets | length' "$db/snippets.json"
+check_output "editing and deleting the original left the copy intact" "$template" jq -r '.snippets[] | select(.title == "Salutation") | .text' "$db/snippets.json"
 
 exit $headless_fail
