@@ -32,6 +32,21 @@ test("well-formed JSON with unusable rows never reaches a view or automatic prun
   }
 })
 
+test("snippets and quicklinks can share titles but deleting one must never target two rows", () => {
+  for (const [name, field] of [["snippets", "text"], ["quicklinks", "link"]]) {
+    const list = ["a", "b"].map((id) => ({ id, title: "Same", [field]: "https://example.org/" + id }))
+    const read = () => Schema.read(JSON.stringify({ [name]: list }), name)
+    assert.deepEqual(read().doc[name], list)
+    list[1].id = list[0].id
+    const bad = read()
+    assert.deepEqual([bad.doc, bad.problem], [null, "has duplicate IDs"])
+  }
+})
+
+test("creating another entry in the same millisecond skips existing IDs", () => {
+  assert.equal(Schema.newId([{ id: "z" }, { id: "10" }], 35), "11")
+})
+
 test("clipboard retention needs valid times and pin positions", () => {
   const history = require("../core/ClipboardHistory.js")
   const entry = history.add([], { type: "text", text: "note", hash: "a", bytes: 4 }, 100)[0]

@@ -3,6 +3,7 @@
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
 before_launch() {
   spy wtype wl-copy wl-paste bash
+  sed -i '/^exec/i [[ $1 == -M && $2 == shift && -e $HEADLESS_DIR/fail-keys ]] && exit 1' "$HEADLESS_DIR/fakebin/wtype"
   # They wait while there is a file named hold and their first argument.
   sed -i 's|^exec|while [[ -e $HEADLESS_DIR/hold$1 ]]; do sleep 0.01; done\n&|' "$HEADLESS_DIR/fakebin/"wl-{copy,paste}
   sed -i '/^exec/i if [[ -e $HEADLESS_DIR/stall ]] && mv "$HEADLESS_DIR/stall" "$HEADLESS_DIR/stalled"; then while [[ -e $HEADLESS_DIR/stalled ]]; do sleep 0.01; done; fi' "$HEADLESS_DIR/fakebin/wl-copy"
@@ -90,6 +91,30 @@ check_output "the clipboard reader failed" "" test -f "$HEADLESS_DIR/read-failed
 rm "$HEADLESS_DIR/fail-read"
 sleep 0.2
 check_background "a failed check never pastes" 49
+
+touch "$HEADLESS_DIR/fail-keys"
+open_launcher
+type_text "7 * 3"
+key ctrl+Return
+check "failed keystrokes are reported" .hud "Could not send the paste shortcut"
+rm "$HEADLESS_DIR/fail-keys"
+check_background "no extra paste" 49
+
+hold --type
+open_launcher
+type_text "8 * 9"
+key Return
+WAIT_TIMEOUT=1000 check "a blocked copy closes the launcher without claiming success" '.opened == false and .hud != "Copied to Clipboard"' true
+open_view builtin:clipboard-history
+key ctrl+d ctrl+t
+check "a new deletion offers Undo" .toastPanelOpen true
+release --type
+check "the copy reports success when it finishes" .hud "Copied to Clipboard"
+check_output "the answer reached the clipboard" 72 get_clipboard
+key Return
+check "the late copy left Undo available" .toast.title "Entry restored"
+key shift+Escape
+close_launcher
 
 echo "into a terminal"
 focused() { swaymsg -t get_tree | jq -r '.. | select(.focused? == true) | .app_id'; }

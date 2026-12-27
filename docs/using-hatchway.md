@@ -63,7 +63,7 @@ What you copy or paste from here is kept in **Calculator History** for 90 days.
 
 Every open window, the one you used last on top, so opening the list and pressing `↵` takes you back to it. `↵`
 goes to the window on its workspace. A minimized one comes back to the workspace you are on.
-Reopening Hatchway cancels a pending app lookup or focus retry.
+Hatchway tells you if it can’t switch to the window. Reopening Hatchway cancels a pending app lookup or focus retry.
 
 `Ctrl+D` asks one window to close. `Ctrl+Shift+D` asks before closing all the windows of that app.
 Any window opened while the question is on screen stays open.
@@ -81,6 +81,8 @@ Use `Ctrl+K` → **Copy File Name** or **Copy Folder Name** for just the name, i
 There is no index and nothing runs in the background: `fd` lists the names afresh when you open the view.
 Remove every entry under **Folders to Search** to stop scanning. You can still browse by path and open recent files.
 Changes to the folders and exclusions take effect when you return from Settings.
+If listing files takes over 15 seconds or a search takes over 5 seconds, Hatchway keeps your query and cancels
+any waiting keystrokes. Reopen **Search Files** to retry, or type a path to browse directly.
 
 **Which files it finds** is up to the `fileSearch` settings, under File Search in [Settings](settings.md) or in
 `config.json`. What a Git repository ignores is left out as well, and so is what `.ignore` and `.fdignore` files name.
@@ -128,6 +130,9 @@ or **Add to Logbook** in All and press `Ctrl+K` → **Reopen Last Draft**.
 
 Type `clipboard settings` in the main search, or press `Ctrl+K` on a copy and choose **Clipboard Settings**.
 There you can change **Record Copies**, **Keep Copies For** and **Private Apps**.
+
+**Copied to Clipboard** appears once the copy succeeds. If Hatchway can’t send the paste shortcut, you can
+still paste the copy yourself.
 
 Hatchway records the text, links, colors, files and pictures you copy, and the app they came from, **from the moment
 it is installed**. It keeps the last 1000 for a week, and pinned ones until you delete them. A deleted one leaves the

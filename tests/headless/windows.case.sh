@@ -88,6 +88,7 @@ closed() { calls hyprctl | jq -r 'select(.args[1] | startswith("hl.dsp.window.cl
 sleep 0.1
 check_output "only the two windows in the question close" "0xa1 0xa2" closed
 key Down
+echo '{"address": "0xb3"}' | stub_output hyprctl activewindow
 forget_calls
 key Return
 check_output "a minimized one comes back to this workspace" 'hl.dsp.window.move({ workspace = "4", window = "address:0xb3" })' dispatched
@@ -97,7 +98,7 @@ key Down
 forget_calls
 key Return
 check "the launcher let go" '.opened or .hasKeyboard' false
-sleep 0.15
+check "a failed restore is reported" .hud "Could not switch to that window"
 check_output "a missing destination leaves it minimized" "" dispatched
 echo '{"id": 4}' | stub_output hyprctl activeworkspace
 sed -i '/^for reply/i [[ $2 == hl.dsp.window.move* || $2 == movetoworkspacesilent ]] && exit 1' "$HEADLESS_DIR/fakebin/hyprctl"

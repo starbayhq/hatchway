@@ -156,4 +156,18 @@ check "an old rename cannot recreate it" .toast.title "This snippet is gone"
 check_output "no incomplete row was saved" 2 jq '.snippets | length' "$db/snippets.json"
 check_output "editing and deleting the original left the copy intact" "$template" jq -r '.snippets[] | select(.title == "Salutation") | .text' "$db/snippets.json"
 
+echo "a duplicate ID in a file edited outside Hatchway"
+open_view builtin:search-snippets
+type_text second
+check "one snippet is selected" .selected.title Second
+jq '.snippets[0].id = "second"' "$db/snippets.json" >"$db/new" && mv "$db/new" "$db/snippets.json"
+check "duplicate IDs explain why saving stopped" '.toast.title | endswith("has duplicate IDs")' true
+key ctrl+d
+check "deletion is blocked" .toast.title "Not saved: snippets.json can’t be changed right now"
+check_output "both entries survive" '["second","second"]' jq -c '[.snippets[].id]' "$db/snippets.json"
+jq '.snippets[0].id = "first" | .snippets[1].title = "Second repaired"' "$db/snippets.json" >"$db/new" && mv "$db/new" "$db/snippets.json"
+check "the repaired list reloads" .selected.title "Second repaired"
+key ctrl+d
+check_output "deleting works again for just the selected row" '["first"]' jq -c '[.snippets[].id]' "$db/snippets.json"
+
 exit $headless_fail

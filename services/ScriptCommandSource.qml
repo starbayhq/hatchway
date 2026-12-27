@@ -9,6 +9,7 @@ Item {
 
   property string directory: ""
   property var commands: []
+  readonly property bool scanning: scan.running
 
   function refresh() {
     if (!source.directory) return

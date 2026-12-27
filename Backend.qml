@@ -12,7 +12,7 @@ import "features"
 Item {
   id: backend
 
-  readonly property string version: "0.1.15"
+  readonly property string version: "0.1.16"
   readonly property var paths: Paths.resolve(function(name) { return Quickshell.env(name) })
   readonly property string desktop: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? "hyprland" : "unknown"
   readonly property double startedAt: Date.now()
@@ -83,7 +83,7 @@ Item {
     hiddenTimeout.stop()
     backend.afterHiding = []
     windowService.opened()
-    clipboardWriter.cancelPaste()
+    clipboardWriter.opened()
     backend.features.forEach(function(f) { f.opened() })
     backend.entering(view)
   }
@@ -163,11 +163,7 @@ Item {
 
   // Clipboard text goes over stdin, never argv (other users can read argv).
   readonly property alias clipboard: clipboardWriter
-  ClipboardWriter {
-    id: clipboardWriter
-    host: backend
-    onFailed: function(message) { backend.toast("failure", message) }
-  }
+  ClipboardWriter { id: clipboardWriter; host: backend }
 
   readonly property alias browser: browserOpener
   BrowserOpener {
@@ -176,7 +172,7 @@ Item {
     onFailed: function(message) { backend.toast("failure", message) }
   }
 
-  function hud(text) { hudService.show(text) }
+  function hud(text, style) { hudService.show(text, style) }
   Hud { id: hudService }
 
   // A web address, a file or an app link that was saved or copied earlier.

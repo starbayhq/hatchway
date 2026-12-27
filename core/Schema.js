@@ -35,6 +35,14 @@ function rows(list, fields) {
   return Array.isArray(list) && list.every((row) => object(row) && fields.every((key) => typeof row[key] === "string"))
 }
 
+// Snippets and quicklinks are edited, deleted and restored by id alone.
+function ids(list) { return new Set(list.map((row) => row.id)) }
+function newId(list, nowMs) {
+  const used = ids(list)
+  while (used.has(nowMs.toString(36))) nowMs++
+  return nowMs.toString(36)
+}
+
 function usable(doc, name) {
   if (!Number.isInteger(doc.schemaVersion) || doc.schemaVersion < 0) return false
   switch (name) {
@@ -72,6 +80,8 @@ function read(text, name) {
   doc = Object.assign({ schemaVersion: VERSION }, empty, doc)
   const newer = doc.schemaVersion > VERSION ? "comes from a newer Hatchway" : ""
   if (!usable(doc, name)) return { doc: null, problem: newer || "has an unexpected format" }
+  if ((name === "snippets" || name === "quicklinks") && ids(doc[name]).size !== doc[name].length)
+    return { doc: null, problem: newer || "has duplicate IDs" }
   return { doc, problem: newer }
 }
 
@@ -169,5 +179,5 @@ function copy(value) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { generalDefaults, generalChoices, validGeneralValue, configDefaults, configChoices, validConfigValue, withConfigDefaults, read }
+  module.exports = { generalDefaults, generalChoices, validGeneralValue, configDefaults, configChoices, validConfigValue, withConfigDefaults, read, newId }
 }

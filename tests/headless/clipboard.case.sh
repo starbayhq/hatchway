@@ -88,4 +88,9 @@ key Return
 same_text() { background_text | cmp -s - <(seq 1 3000; echo); }
 check_output "the window receives more than the preview" "" same_text
 
+open_view builtin:clipboard-history
+rm "$file"
+key ctrl+Return
+check "a missing file reports a failed copy" .hud "Could not copy to the clipboard"
+
 exit $headless_fail

@@ -120,7 +120,7 @@ Feature {
       return { close: true }
     }
     calculator.host.clipboard.copy(action === "copy-question-answer" ? entry.query + " = " + entry.result : entry.copy)
-    return { close: true, hud: "Copied to Clipboard" }
+    return { close: true }
   }
 
   function update(change) {

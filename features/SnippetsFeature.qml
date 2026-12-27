@@ -4,6 +4,7 @@ import Quickshell.Io
 import "../services"
 import "../core/Snippets.js" as Snippets
 import "../core/RootSearch.js" as RootSearch
+import "../core/Schema.js" as Schema
 
 // Snippets: saved text, filled in and pasted. Nothing watches what
 // you type in other apps; an alias finds a snippet in root search.
@@ -83,7 +84,7 @@ Feature {
       case "copy-template":
         clipboardReader.cancel()
         snippets.host.clipboard.copy(s.text)
-        return { close: true, hud: "Copied to Clipboard" }
+        return { close: true }
       case "delete-entry":
         store.update(function(doc) { doc.snippets = doc.snippets.filter(function(x) { return x.id !== s.id }) })
         var draft = snippets.watching(s.id)
@@ -99,7 +100,7 @@ Feature {
     store.update(function(doc) {
       var old = doc.snippets.filter(function(s) { return s.id === fields.id })[0]
       if (old) Object.assign(old, fields)
-      else doc.snippets.push(Object.assign({ id: Date.now().toString(36) }, fields))
+      else doc.snippets.push(Object.assign({ id: fields.id ?? Schema.newId(doc.snippets, Date.now()) }, fields))
     })
   }
 
@@ -124,7 +125,6 @@ Feature {
         clock: { "12h": "h:mm AP", "24h": "HH:mm" }[snippets.host.config.clockFormat] || Qt.locale().timeFormat(Locale.ShortFormat),
         formatDate: function(date, format) { return date.toLocaleString(Qt.locale(), format) }
       }), "", window)
-      if (!paste) snippets.host.hud("Copied to Clipboard")
     }
     clipboardReader.cancel()
     if (Snippets.needsClipboard(text)) clipboardReader.queue({ script: "exec timeout 2s wl-paste --no-newline --type text", done: done })

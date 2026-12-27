@@ -66,7 +66,10 @@ Item {
   // the focus.
   function switchTo(address, options) {
     if (service.isAddress(address)) service.host.whenHidden(function() {
-      focusProcess.queue({ script: service.focusScript, parameters: [address, options.bring ? "1" : "", options.fullscreen ? "1" : ""] })
+      focusProcess.queue({
+        timeout: 2, script: service.focusScript, parameters: [address, options.bring ? "1" : "", options.fullscreen ? "1" : ""],
+        done: function(output, code) { if (code) service.host.toast("failure", "Could not switch to that window") }
+      })
     })
   }
   Script { id: focusProcess }
@@ -93,7 +96,8 @@ Item {
         exit 0
       fi
       sleep 0.05
-    done'
+    done
+    exit 1'
 
   // Asks the window to close, as its own close button does.
   function close(address) {

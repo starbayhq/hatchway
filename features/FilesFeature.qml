@@ -12,10 +12,13 @@ Feature {
   id: files
 
   readonly property string home: files.host.paths.home
-  readonly property string searchError: service.listStatus === 3 ? "File Search Needs fd" : service.listStatus ? "Couldn’t List Files" : ""
-  readonly property string searchHint: !service.folders.length ? "Add a folder in Settings, or type a path starting with ~/ or /."
-    : service.listStatus === 3 ? "Omarchy comes with it. Install it again with: sudo pacman -S fd"
-    : service.listStatus ? "Check your search folders in Settings, then reopen Search Files." : ""
+  readonly property bool timedOut: service.expired(service.searchStatus)
+  readonly property string searchError: files.timedOut ? "File Search Timed Out"
+    : service.searchStatus === 3 ? "File Search Needs fd" : service.searchStatus ? "Couldn’t List Files" : ""
+  readonly property string searchHint: files.timedOut ? "Reopen Search Files to try again, or type a folder path."
+    : !service.folders.length ? "Add a folder in Settings, or type a path starting with ~/ or /."
+    : service.searchStatus === 3 ? "Omarchy comes with it. Install it again with: sudo pacman -S fd"
+    : service.searchStatus ? "Check your search folders in Settings, then reopen Search Files." : ""
 
   kinds: ["files"]
   hotkey: "files"
@@ -26,7 +29,7 @@ Feature {
     keywords: ["open file", "folder", "find", "document", "finder"]
   })]
   view: ({
-    layout: "split", placeholder: "Search files, or type a path…", loading: !service.listed,
+    layout: "split", placeholder: "Search files, or type a path…", loading: !service.listed, searchError: files.searchError,
     empty: {
       glyph: "\uf15b", title: files.searchError || "No Recent Files",   // nf-fa-file
       message: files.searchHint || "Type a name to search your folders.",
@@ -134,10 +137,10 @@ Feature {
       case "copy-path":
       case "copy-name":
         files.host.clipboard.copy(action === "copy-name" ? file.name : file.path)
-        return { close: true, hud: "Copied to Clipboard" }
+        return { close: true }
       case "copy-file":
         files.host.clipboard.copy(Files.fileUri(file.path) + "\r\n", "text/uri-list")
-        return { close: true, hud: "Copied to Clipboard" }
+        return { close: true }
       case "trash":
         if (trasher.running) throw new Error("Still moving the last one to the Trash")
         trasher.file = file

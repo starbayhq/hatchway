@@ -19,7 +19,8 @@ monitor-input-cycle "$1" && echo "Switching display"
   and `$2` holds the answer.
 - `compact` shows the last line the script prints in the footer, `silent` the same after closing the launcher.
 - `inline` shows the first line beside the title and renews it every `refreshTime` (such as `5m`) while Hatchway is open.
-  Press `↵` to refresh it yourself. If an earlier run finishes later, the newer result stays.
+  Automatic refresh waits for Hatchway to reread the script headers on opening. Press `↵` to refresh it yourself.
+  If an earlier run finishes later, the newer result stays.
 - `fullOutput` shows everything as it arrives. `↵` copies it, `Ctrl+S` stops the script and `Ctrl+R` runs it again. Going
   back stops the script; closing Hatchway lets it finish.
 - `needsConfirmation` asks first, and `currentDirectoryPath` sets the folder the script runs in.

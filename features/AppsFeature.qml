@@ -56,7 +56,7 @@ Feature {
       case "open-new": apps.launch(candidate); return { close: true }
       case "copy-id":
         apps.host.clipboard.copy(candidate.appId + ".desktop")
-        return { close: true, hud: "Copied to Clipboard" }
+        return { close: true }
     }
     throw new Error("Unknown action " + action)
   }

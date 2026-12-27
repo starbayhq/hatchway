@@ -73,11 +73,9 @@ Feature {
     switch (action) {
       case "open":
       case "paste":
-        history.write(e, true)
-        return { close: true }
       case "copy":
-        history.write(e, false)
-        return { close: true, hud: "Copied to Clipboard" }
+        history.write(e, action !== "copy")
+        return { close: true }
       case "open-link":
         history.host.openTarget(ClipboardHistory.filePaths(e.text)[0] || ClipboardHistory.linkOf(e))
         return { close: true }

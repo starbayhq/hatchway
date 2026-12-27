@@ -91,7 +91,7 @@ Feature {
           scripts.inlineRuns[script.path] = { startedAt: run.startedAt }
           if (result.title !== scripts.lines[script.path]) scripts.lines = Object.assign({}, scripts.lines, { [script.path]: result.title })
         }
-      } else if (script.mode === "silent") scripts.host.hud(result.title)
+      } else if (script.mode === "silent") scripts.host.hud(result.title, result.style)
       else if (!run.watched) scripts.host.toast(result.style, result.title)
       if (scripts.runs[script.path] !== run) run.destroy()
     }
@@ -102,7 +102,9 @@ Feature {
   Timer {
     interval: 300
     repeat: true
-    running: scripts.host.launcherHasKeyboard && source.commands.some(function(c) { return c.mode === "inline" })
+    // A replacement at the same path may now need confirmation.
+    running: scripts.host.launcherHasKeyboard && scripts.host.settings.loaded && !source.scanning
+      && source.commands.some(function(c) { return c.mode === "inline" })
     onTriggered: {
       var due = source.commands.find(function(c) {
         if (c.mode !== "inline") return false
@@ -134,7 +136,7 @@ Feature {
     if (action !== "copy-output") return {}
     if (!run.output) return { toast: { style: "failure", title: "No output to copy" } }
     scripts.host.clipboard.copy(run.output)
-    return { toast: { style: "success", title: "Copied to Clipboard" } }
+    return {}
   }
 
   function edit(path) {

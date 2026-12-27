@@ -19,6 +19,7 @@ Item {
 
   property bool listed: false
   property int listStatus: 0
+  property int searchStatus: 0
   signal listChanged()
 
   // ------------------------------------------------------------ the list
@@ -57,7 +58,9 @@ Item {
     id: lister
     // No folders means no search. With no paths fd would search all of home.
     // The first five levels come first: a search only gets to the first 400 READMEs.
-    command: !service.listingFor || !service.folders.length ? ["rm", "-f", "--", service.listPath] : ["bash", "-c", 'umask 077; set -o pipefail; list=$1; shift; cd ~ || exit
+    command: !service.listingFor || !service.folders.length ? ["rm", "-f", "--", service.listPath + ".new", service.listPath]
+      : ["timeout", "-k", "0.2", "15", "bash", "-c", 'umask 077; set -o pipefail; list=$1; shift; cd ~ || exit
+      trap \'rm -f -- "$list.new"; exit 1\' TERM
       command -v fd >/dev/null || exit 3
       for part in --max-depth=5 --min-depth=6; do nice fd --color never --type f --type d --type l $part "$@" 2>/dev/null || exit 1; done |
         sed "s|^\\./||; s|/$||" >"$list.new" || { rm -f -- "$list.new"; exit 1; }
@@ -75,6 +78,9 @@ Item {
 
   // ------------------------------------------------------------ searching
 
+  // timeout exits 124, or reports SIGKILL when its grace period expires.
+  function expired(code) { return code === 124 || code === 137 || code === 9 }
+
   // done([file…]) (Files.parse), unless it is cancelled or another one comes.
   // `folder`: what the paths are in.
   function find(kind, input, folder, done) {
@@ -82,8 +88,17 @@ Item {
     // listChanged() asks again: a new file may be the better answer.
     if (kind === "search" && lister.running) return
     // On failure the previous list can still be on disk, with different scopes.
-    if (kind === "search" && (!service.folders.length || service.listStatus !== 0)) { done([]); return }
-    finder.queue({ script: service.scripts[kind], parameters: [service.listPath], input: input, done: (text) => done(Files.parse(text, folder)) })
+    if (kind === "search" && (!service.folders.length || service.listStatus !== 0)) {
+      service.searchStatus = service.listStatus
+      done([])
+      return
+    }
+    finder.queue({ timeout: 5, script: service.scripts[kind], parameters: [service.listPath], input: input, done: (text, code) => {
+      // A stalled lookup may have printed some matches before it stopped.
+      var timedOut = service.expired(code)
+      service.searchStatus = timedOut ? code : kind === "folder" ? 0 : service.listStatus
+      done(timedOut ? [] : Files.parse(text, folder))
+    } })
   }
   function cancel() { finder.cancel() }
   Script { id: finder }

@@ -91,10 +91,10 @@ Feature {
       case "copy":
         emoji.uprank(symbol, request.query)
         emoji.host.clipboard.copy(shown.symbol)
-        return { close: true, hud: "Copied to Clipboard" }
+        return { close: true }
       case "copy-name":
         emoji.host.clipboard.copy(shown.title)
-        return { close: true, hud: "Copied to Clipboard" }
+        return { close: true }
       case "pin":
       case "unpin":
         emoji.setPinned(symbol, action === "pin")

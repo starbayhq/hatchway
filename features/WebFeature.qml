@@ -2,6 +2,7 @@ import QtQuick
 import "../services"
 import "../core/Web.js" as Web
 import "../core/RootSearch.js" as RootSearch
+import "../core/Schema.js" as Schema
 
 // Web searches, quicklinks and web addresses typed into the search field.
 Feature {
@@ -50,7 +51,7 @@ Feature {
         return { close: true }
       case "copy-link":
         web.host.clipboard.copy(candidate.url)
-        return { close: true, hud: "Copied to Clipboard" }
+        return { close: true }
       case "edit-name": return { push: { kind: "quicklink", field: "title", quicklink: id, title: "Rename " + candidate.title, value: candidate.title } }
       case "edit-link": return { push: { kind: "quicklink", field: "link", quicklink: id, title: "Link for " + candidate.title, value: candidate.url } }
       case "delete-entry":
@@ -71,7 +72,7 @@ Feature {
   }
 
   function create(name, link) {
-    web.save({ id: Date.now().toString(36), title: name.trim(), link: web.target(link) })
+    web.save({ id: Schema.newId(web.quicklinks, Date.now()), title: name.trim(), link: web.target(link) })
     return { toast: { style: "success", title: name.trim() + " created" } }
   }
 
@@ -149,7 +150,7 @@ Feature {
     else web.host.root.remember(request.query)
     if (action === "copy-link") {
       web.host.clipboard.copy(row.url)
-      return { close: true, hud: "Copied to Clipboard" }
+      return { close: true }
     }
     web.host.browser.open(target)
     return { close: true }

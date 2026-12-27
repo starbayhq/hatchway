@@ -172,6 +172,7 @@ ShellRoot {
       panel: panel ? { filter: panel.filter, selectedIndex: panel.selectedIndex, actions: panel.visibleActions.map(function(a) { return a.title }) } : null,
       alert: s.alert && s.alert.spec ? s.alert.spec.title : null,
       toast: s.toast ? { style: s.toast.style, title: s.toast.title } : null,
+      hud: Array.from(w.backend.children).find(o => typeof o.show === "function" && typeof o.message === "string")?.message,
       queryInput: harness.named("queryInput").map(function(o) { return harness.describe(o) })[0] || null,
       filterInput: harness.named("filterInput").map(function(o) { return harness.describe(o) })[0] || null,
       argumentInputs: harness.named("argumentInput").map(function(o) { return harness.describe(o) }),

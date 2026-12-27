@@ -85,4 +85,21 @@ open_launcher
 key ctrl+r
 check_output "Run Again keeps its arguments after reopening" abcabc copy_report
 check_output "reopening before the inline refresh time leaves the counter alone" xx cat "$HEADLESS_DIR/ticks"
+
+# Start with an inline command due on the first opening, then change its mode.
+close_launcher
+restart_launcher
+counter_title() { call rootSearch.search '{"query":"inline counter"}' | jq -r '.data[0].rows[0].title'; }
+check_output "the hidden launcher knows the inline command" "Inline Counter" counter_title
+rm "$HEADLESS_DIR"/{release,scanning}
+sed -i 's/Inline Counter/Manual Counter/; s/@raycast.mode inline/@raycast.mode compact\n# @raycast.needsConfirmation true/' "$folder/inline.sh"
+open_launcher
+check_output "the rescan is waiting" "" test -f "$HEADLESS_DIR/scanning"
+sleep 0.7 # two inline timer ticks
+touch "$HEADLESS_DIR/release"
+type_text "manual counter"
+check "the new command replaces the inline one" .selected.title "Manual Counter"
+key Return
+check "the replacement asks for confirmation" .alert "Manual Counter"
+check_output "the stale inline timer never ran the replacement" xx cat "$HEADLESS_DIR/ticks"
 exit $headless_fail

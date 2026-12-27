@@ -11,7 +11,12 @@ Item {
   required property var host
   // What is still to be pasted.
   property var pasting: null
-  signal failed(string message)
+  // A late write must not replace an Undo in a newly opened launcher.
+  property bool reopened: false
+  function report(style, message) {
+    if (writer.reopened) writer.host.hud(message, style)
+    else writer.host.toast(style, message)
+  }
 
   function copy(text, mime) { writer.send({ text: text, mime: mime }) }
   // Into `window`, or the one you are in.
@@ -26,12 +31,14 @@ Item {
     // A blocked clipboard owner must not hold the next copy behind it.
     copier.cancel()
     checker.cancel()
+    writer.reopened = false
     writer.pasting = item.paste ? item : null
     writer.run(copier, item, 'exec timeout -k 0.2 2 wl-copy --type "$1"', function(exitCode) {
       if (exitCode) {
         writer.pasting = null
-        writer.failed("Could not copy to the clipboard")
-      } else if (item === writer.pasting) writer.host.whenHidden(function() {
+        writer.report("failure", "Could not copy to the clipboard")
+      } else if (!item.paste) writer.report("success", "Copied to Clipboard")
+      else if (item === writer.pasting) writer.host.whenHidden(function() {
         item.until = Date.now() + 2000
         writer.check(item)
       })
@@ -39,9 +46,11 @@ Item {
   }
 
   // The launcher's own field must not get it.
-  function cancelPaste() {
+  function opened() {
+    writer.reopened = true
     writer.pasting = null
     checker.cancel()
+    keys.cancelled = true
     keys.running = false
   }
 
@@ -72,18 +81,24 @@ Item {
     var window = writer.host.windows.active
     if (!unchanged || !window || window !== item.window || writer.host.launcherHasKeyboard) {
       writer.pasting = null
-      writer.failed("Not pasted: the window or the clipboard changed, or it took too long")
+      writer.report("failure", "Not pasted: the window or the clipboard changed, or it took too long")
       return
     }
     // Terminals: most map Shift+Insert to the primary selection, and
     // Herdr passes it to the pane's program.
     // Omarchy gives terminal apps their own ids (default/hypr/apps/terminals.lua).
-    keys.command = /alacritty|kitty|^foot(client)?$|^org\.codeberg\.dnkl\.foot$|^(org\.omarchy|TUI)\.|wezterm|ghostty|konsole|gnome[-.]terminal|ptyxis|herdr/i.test(window.appId)
-      ? ["wtype", "-M", "ctrl", "-M", "shift", "-k", "v", "-m", "shift", "-m", "ctrl"] : ["wtype", "-M", "shift", "-k", "Insert", "-m", "shift"]
+    var terminal = /alacritty|kitty|^foot(client)?$|^org\.codeberg\.dnkl\.foot$|^(org\.omarchy|TUI)\.|wezterm|ghostty|konsole|gnome[-.]terminal|ptyxis|herdr/i.test(window.appId)
+    keys.command = ["timeout", "-k", "0.2", "2", "wtype"].concat(terminal
+      ? ["-M", "ctrl", "-M", "shift", "-k", "v", "-m", "shift", "-m", "ctrl"] : ["-M", "shift", "-k", "Insert", "-m", "shift"])
+    keys.cancelled = false
     keys.running = true
     writer.pasting = null
   }
-  Process { id: keys }
+  Process {
+    id: keys
+    property bool cancelled: false
+    onExited: function(code) { if (code && !keys.cancelled) writer.report("failure", "Could not send the paste shortcut") }
+  }
 
   // Runs a script with the item on stdin; $1 is its MIME type.
   function run(runner, item, script, done) {

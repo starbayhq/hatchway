@@ -63,6 +63,7 @@ sleep 0.08
 forget_calls
 sleep 0.15
 check_output "no more attempts while the launcher is open" "" first_dispatch
+check "a cancelled switch reports no failure" '.toast == null and .hud == ""' true
 close_launcher
 
 echo "a terminal app opens while the window list is on its way"
@@ -98,5 +99,12 @@ asked
 check "apps still start when the lookup times out" '[.launches[].id] | join(" ")' firefox
 release
 check_output "the partial answer is ignored" "" first_dispatch
+
+echo "focus stays on the wrong window"
+echo '{"address":"0xdef"}' | stub_output hyprctl activewindow
+open_view builtin:switch-windows
+key Return
+check "the switcher reports exhausted focus retries" .hud "Could not switch to that window"
+check_output "all ten tries went to the requested window" 10 grep -Fc "address:0xabc" "$HEADLESS_DIR/calls.log"
 
 exit $headless_fail

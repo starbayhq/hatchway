@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell.Io
 
 // Runs one bash script at a time. A job is {script, parameters ($1…), input
-// (stdin), done(output, exitCode)}. One that arrives meanwhile waits, in place of
+// (stdin), timeout (optional seconds), done(output, exitCode)}. A new job waits in place of
 // any that waited already, and what runs still ends by itself but isn't `done`.
 Process {
   id: runner
@@ -21,7 +21,8 @@ Process {
   function start() {
     runner.job = runner.next
     runner.next = null
-    runner.command = ["bash", "-c", runner.job.script, "hatchway-script"].concat(runner.job.parameters || [])
+    var command = ["bash", "-c", runner.job.script, "hatchway-script"].concat(runner.job.parameters || [])
+    runner.command = runner.job.timeout ? ["timeout", "-k", "0.2", String(runner.job.timeout)].concat(command) : command
     runner.stdout = collector.createObject(runner)
     runner.stdinEnabled = true
     runner.running = true

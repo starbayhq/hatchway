@@ -221,7 +221,8 @@ Item {
       session.applySearch(result, keepId, restoreIndex)
       session.builtRootKey = result.ok ? rootKey : ""
       // Once one of them closed the launcher or opened something, the rest is off.
-      var waiting = session.later, view = session.view
+      // Queued Enter must not clear a query that failed and can be retried.
+      var waiting = !session.rows.count && session.spec.searchError ? [] : session.later, view = session.view
       session.later = []
       waiting.forEach(function(run) {
         if (session.shown && session.view === view && !session.popup && !session.alert) session.withResults(run)
@@ -306,7 +307,7 @@ Item {
   Connections {
     target: session.backend
     function onDetailChanged(kind) { if (kind === session.view.kind) session.detailRevision++ }
-    function onToast(style, title) { if (session.shown) session.showToast(style, title); else session.hud(title) }
+    function onToast(style, title) { if (session.shown) session.showToast(style, title); else session.backend.hud(title, style) }
   }
 
   // What to say when there are no rows, or null.
@@ -669,7 +670,6 @@ Item {
     if (!action) return
     if (action.copy !== undefined) {
       session.backend.clipboard.copy(action.copy)
-      session.showToast("success", "Copied to Clipboard")
       return
     }
     try { action.run() } catch (e) { session.showToast("failure", e.message); return }

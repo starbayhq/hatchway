@@ -23,6 +23,15 @@ fi
 exec /usr/bin/rm "$@"
 SH
   chmod +x "$HEADLESS_DIR/fakebin/rm"
+  # Exercise the real deadlines without spending the whole scan budget.
+  cat >"$HEADLESS_DIR/fakebin/timeout" <<'SH'
+#!/bin/bash
+if [[ $1 == -k && $4 == bash && -e $HEADLESS_DIR/short-deadline ]]; then
+  set -- "$1" "$2" 0.8 "${@:4}"
+fi
+exec /usr/bin/timeout "$@"
+SH
+  chmod +x "$HEADLESS_DIR/fakebin/timeout"
 }
 start_session 1280x800 1
 hold() { touch "$HEADLESS_DIR/hold-$1"; }
@@ -190,5 +199,33 @@ open_view builtin:search-files
 type_text "newest"
 release cleanup
 check "the new list survives the old one's removal" "$names" newest.txt
+
+echo "a stuck scan and a stuck search"
+empty_title() { window_get emptyInfo | jq -r .emptyInfo.title; }
+touch "$HEADLESS_DIR/short-deadline"
+for tool in fd rg; do
+  close_launcher
+  forget_calls
+  hold "$tool"
+  open_view builtin:search-files
+  type_text "report"
+  key Return
+  check "Enter waits for $tool" .searchPending true
+  check_output "the $tool timeout is visible" "File Search Timed Out" empty_title
+  check "a stalled $tool leaves the query intact" '[.searchPending, .query, (.rows | length)] | join("|")' 'false|report|0'
+  check_output "no partial list remains" "" test ! -e "$HEADLESS_DIR/run/hatchway/files.list.new"
+  release "$tool"
+  check_output "no delayed launch" "" opened
+  if [[ $tool == fd ]]; then
+    key ctrl+u
+    type_text "~/Documents/readme"
+    check "a path still works without the list" .selected.title readme.md
+    type_text "x"
+    check_output "path results have their own status" "No Matching Files" empty_title
+  fi
+  open_view builtin:search-files
+  type_text "report"
+  check "a fresh search works again" .selected.title report.txt
+done
 
 exit $headless_fail

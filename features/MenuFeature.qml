@@ -37,7 +37,7 @@ Feature {
   function run(action, candidate, request) {
     if (action === "copy-command") {
       menu.host.clipboard.copy(candidate.action)
-      return { close: true, hud: "Copied to Clipboard" }
+      return { close: true }
     }
     if (candidate.kind === "command" || action === "open-in-omarchy-menu") return menu.openOriginal(candidate.menuId ? menu.routeFor(candidate) : "root")
     if (action !== "open") throw new Error("Unknown action " + action)
