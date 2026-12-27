@@ -17,6 +17,16 @@ Hatchway is a launcher for **Omarchy** (Arch Linux with Hyprland) and runs as a 
 - When you finish something, update **Status** below, and `docs/` if people will notice. Don't describe here what the code already says.
 - The name is **Hatchway**, *Hatchway for Deck* where the context doesn't make that clear. It is Starbay Deck's optional launcher, with its own mark in the interface and no separate website. Use `starbay.hatchway` for the plugin id and `hatchway` for the CLI, IPC target and layer namespace.
 
+## Commit messages
+
+Use `type: summary` for regular commits. Reserve `type(website): summary` for website changes only. Use a lowercase type, a colon and one space. Start the summary with a lowercase imperative verb. Keep it short and specific, preserve names like Hatchway and README, and omit the final period.
+
+Choose the type that best describes the main change. Use `feat` for features, `fix` for bug fixes, `docs` for documentation, `test` for tests, `perf` for performance, `refactor` for restructuring and `chore` for maintenance. If the reason needs explaining, leave a blank line and add a short body.
+
+- `feat: send clipboard text to Logbook`
+- `fix: keep the search field focused after reopening Hatchway`
+- `test: cover window focus retries`
+
 ## Architecture: an Omarchy shell plugin
 
 Hatchway runs **inside `omarchy-shell`**, Omarchy's long-lived Quickshell process, as the plugin `starbay.hatchway`. That is how Omarchy builds its own menu, emoji picker and clipboard overlays. **Keep external dependencies near zero:** QML and plain JS only, using what Omarchy already ships (Quickshell, Qt, Hyprland, bash, and the tools in `install/omarchy-base.packages`). No Node runtime, npm packages or native modules without asking first.
