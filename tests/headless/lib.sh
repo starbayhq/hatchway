@@ -364,7 +364,10 @@ stub_output() { cat >"$HEADLESS_DIR/stub-output/$1${2:+.$2}"; }
 set_output() {
   require_private
   swaymsg -q "output HEADLESS-1 mode --custom $1 scale $2" || die "swaymsg: output $1 scale $2"
-  wait_for "((.window.devicePixelRatio - $2) | fabs) < 0.01 and ((.window.width - ${1%x*} / $2) | fabs) < 1 and .window.width == .screen.width and .window.height == .screen.height" true ||
+  wait_for "((.window.devicePixelRatio - $2) | fabs) < 0.01
+    and ((.screen.width - ${1%x*} / $2) | fabs) < 1 and ((.screen.height - ${1#*x} / $2) | fabs) < 1
+    and (if .opened then .window.width == .screen.width and .window.height == .screen.height
+         else .window.width > 0 and .window.width <= .screen.width and .window.height > 0 and .window.height <= .screen.height end)" true ||
     die "the launcher did not take $1 at scale $2"
 }
 shot() {

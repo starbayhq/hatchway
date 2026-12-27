@@ -39,26 +39,35 @@ function isBreak(code) { return code === 0 || code === 32 || (code >= 45 && code
 
 // ------------------------------------------------------------ the texts
 
-function join(texts) {
-  var raw = transliterate("\0" + texts.join("\0") + "\0")
+function field(text) {
+  var raw = transliterate("\0" + text + "\0")
   return { raw: raw, lower: raw.toLowerCase(), words: null }
+}
+
+// A single NUL between fields preserves word boundaries. Reuse the
+// transliterations instead of normalizing each name and keyword twice.
+function combined(title, subtitle, keyword) {
+  if (!subtitle && !keyword) return title
+  var raw = title.raw
+  if (subtitle) raw += subtitle.raw.slice(1)
+  if (keyword) raw += keyword.raw.slice(1)
+  return { raw: raw, lower: raw.toLowerCase() }
 }
 
 // c.place, where a menu item is, only helps to tell items apart: it matches
 // next to a word of the item itself, as in "install zed", never on its own.
 function prepare(c) {
-  var title = c.title || "", subtitle = c.subtitle || "", keywords = c.keywords || []
+  var title = c.title || "", subtitle = !c.place && c.subtitle, keywords = c.keywords
+  var name = field(title)
+  var description = subtitle && subtitle.toLowerCase() !== title.toLowerCase() ? field(subtitle) : null
   // Emoji keywords arrive as space-separated words. Give them the same
   // boundaries as an array of keywords without allocating each word.
-  if (typeof keywords === "string") keywords = [keywords.replace(/ /g, "\0")]
-  var texts = !c.place && subtitle && subtitle.toLowerCase() !== title.toLowerCase() ? [subtitle] : []
-  // Most menu items have only a title of their own. Apps and emoji usually
-  // have keywords too, but no menu path. Keep each searchable text just once.
-  var name = join([title])
-  var own = texts.length || keywords.length ? join([title].concat(texts, keywords)) : name
+  var keyword = keywords && keywords.length
+    ? field(typeof keywords === "string" ? keywords.replace(/ /g, "\0") : keywords.join("\0")) : null
+  var own = combined(name, description, keyword)
   return {
-    id: c.id, inMenu: !!c.place, title: name, subtitle: texts.length ? join(texts) : null, keyword: keywords.length ? join(keywords) : null,
-    own: own, all: !subtitle || texts.length ? own : join([title, subtitle].concat(keywords))
+    id: c.id, inMenu: !!c.place, title: name, subtitle: description, keyword: keyword,
+    own: own, all: !c.place && (!subtitle || description) ? own : null
   }
 }
 
@@ -92,7 +101,7 @@ function parse(query) {
   var tight = tighten(text)
   return {
     text: text, tight: tight, prefix: "\0" + text, exact: "\0" + text + "\0", tightPrefix: "\0" + tight,
-    words: text.split(/\s+/), chars: chars, needed: tight.split(""), typos: typos, firstWord: typos ? wordsOf(join([text])).pop() : null
+    words: text.split(/\s+/), chars: chars, needed: tight.split(""), typos: typos, firstWord: typos ? wordsOf(field(text)).pop() : null
   }
 }
 
@@ -240,8 +249,12 @@ function hits(candidates, query, once, include) {
       c = prepare(candidates[i])
       if (!once) known.prepared[i] = c
     }
-    // A single word cannot match a menu path. Reject it before scoring
-    // every item under a common heading like Install.
+    // A menu path can only help with several words. Defer it until then,
+    // along with any subtitle that differs from the title only in case.
+    if (several && !c.all) {
+      var subtitle = candidates[i].subtitle
+      c.all = subtitle ? combined(c.title, field(subtitle), c.keyword) : c.own
+    }
     var fields = several ? c.all : c.own, lacking = missing(fields.lower, q)
     if (lacking === Infinity) continue
     var title = score(c.title, q, true, fields === c.title ? lacking : undefined)

@@ -91,7 +91,10 @@ tests/performance.sh --stress # 120 reopenings with the same searches and checks
 tests/performance.sh --stress-apps # repeat through the Applications shortcut
 tests/performance.sh --mixed  # 20 rounds through six features in a single shell
 tests/performance.sh --memory # measure the cost of loading Hatchway alongside Omarchy’s menu
-tests/performance.sh --check  # compare search, latency and memory with 0.1.8 from local Git history
+tests/performance.sh --memory-4k # same measurement at 3840×2160 and 1.6×
+tests/performance.sh --emoji  # time a direct first opening of the picker
+tests/performance.sh --sustained # 80 rounds through six features with the full test catalog
+tests/performance.sh --check  # compare search, latency and memory with 0.1.10 from local Git history
 tests/release.sh              # local preflight against origin/main, including the headless and performance checks
 mise x act@latest -- act push # run .github/workflows/ci.yml locally in Docker (.actrc picks the image)
 omarchy plugin validate .
@@ -145,9 +148,9 @@ Check each of these on the machine instead of assuming it; Omarchy changes often
 
 The headless cases use Omarchy 4.6.3’s shell on Quickshell 0.3.2 with a simulated Hyprland. Check compositor behavior on a real desktop too.
 
-- **Search and memory.** Tests cover reopening during a menu check, changing aliases and filters, keeping guesses off Enter, swapped initials and matching before and after indexing. They check that stale indexes, snippet text and image previews are released. The [performance tests](docs/performance.md) compare both menus and check All, Applications and mixed use against 0.1.8. They also compare memory added to a running menu before the first opening and after repeated searches.
+- **Search and memory.** Tests cover reopening during a menu check, changing aliases and filters, keeping guesses off Enter, swapped initials and matching before and after indexing. They check that stale indexes, snippet text and image previews are released. The [performance tests](docs/performance.md) compare both menus and check All, Applications and mixed use against 0.1.10, including the first edit. They also compare memory added to a running menu before the first opening and after repeated searches.
 - **Windows and keys.** Tests cover ambiguous desktop entries, delayed lookups, reopening during focus retries, failed restores and windows appearing during Close All. Shortcut checks include layout, default app, runtime and Lua changes, failed reads and reopening during a refresh. Direct hotkeys work across views and after hiding.
-- **Interface.** Cases cover held row numbers, clicks beside popups and emoji, accessible field names, selection after resizing, sleep and wake, stale display scales and dropping keyboard focus when a monitor disappears.
+- **Interface.** Cases cover the smaller hidden surface, full-screen click handling on open, held row numbers, clicks beside popups and emoji, accessible field names, selection after resizing, sleep and wake, stale display scales and dropping keyboard focus when a monitor disappears.
 - **Clipboard, snippets and emoji.** Checks include interrupted pastes, overlapping Undo deadlines, retention after unpinning, file lists, long entries, failed pins, new copies during search and phrases spanning a copy and its app name. Others cover snippet drafts, failed saves, ranking without rereading long text, first emoji lookups, paging through the grid, ties, missing pins, skin tones, keywords and About text.
 - **Files and scripts.** Cases cover changing folders during search, large directories, holding Trash and reopening during temporary list cleanup. They also cover interrupted scans, linked scripts, header limits, invalid headers, failed runs, overlapping inline refreshes and copying and rerunning completed scripts.
 - **Calculator and web.** Tests check rounding, clock changes, time zones, cached rates, invalid ports and quicklinks that ask for text.

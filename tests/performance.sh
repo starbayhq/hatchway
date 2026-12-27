@@ -19,7 +19,10 @@ before_launch() {
       /^  id: harness$/a\  Loader { id: stockLoader; source: "plugins/menu/Menu.qml"; onLoaded: item.shell = shellApi }' \
       "$shell/shell.qml" || die "cannot prepare resident menu"
   fi
+  prepare_catalog
+}
 
+prepare_catalog() {
   # Keep the installed menu's labels, hierarchy and guards. Give every
   # condition a fixed answer so neither menu probes this computer.
   node - "$HEADLESS_DIR" "$headless_omarchy" <<'JS' || die "cannot prepare menu and applications"
@@ -51,7 +54,7 @@ measure() (
   local menu=$1 rounds=$2 pid proc start end tick idle initial=null i word prefix items check=false last=shutdown
   local profile=${3:-} resident=null order_file=${4:-}
   local -a prefixes=()
-  start_session
+  if [[ $profile == 4k ]]; then start_session 3840x2160 1.6; else start_session; fi
   if [[ $menu == "Hatchway Applications" ]]; then
     request '{"op":"applicationsOnly"}' | jq -e '. == true' >/dev/null || die "could not select Applications"
     last=terminal
@@ -77,6 +80,14 @@ measure() (
       die "Hatchway did not prepare its list while hidden"
     initial=$(memory "$proc") || die "missing memory counters"
   fi
+  if [[ $profile == emoji ]]; then
+    request '{"op":"emoji"}' | jq -e '.ok' >/dev/null || die "could not start the picker"
+    wait_for '.opened and .hasKeyboard and .contentRevealed' true || die "picker did not open"
+    state -ce 'select(.openMs > 0 and .scaleReady and .emojiSelected and .rows > 0) |
+      {menu:"Hatchway Emoji", firstOpenMs:.openMs, rows}' || die "missing emoji selection"
+    close_launcher
+    exit 0
+  fi
 
   # Each request gives Qt a turn to process the previous edit. The probe
   # records only the work in the shell, excluding the socket round trip.
@@ -84,11 +95,12 @@ measure() (
     for ((i = 1; i <= ${#word}; i++)); do prefixes+=("${word:0:i}"); done
     prefixes+=("") # clear the field between words
   done
+  # Include the cold search so building the index can't change the answer.
+  if ((rounds > 20)); then check=true; fi
   for ((i = 0; i <= rounds; i++)); do
     open_launcher
     state -ce 'select(.openMs > 0 and .rows > 0 and .scaleReady) | {openMs, apps}' >>"$HEADLESS_DIR/times" ||
       die "$menu did not open on the configured output"
-    if ((rounds > 20 && i > 0)); then check=true; fi
     for prefix in "${prefixes[@]}"; do
       request '{"op":"query","text":"'"$prefix"'","checkOrder":'"$check"'}' >>"$HEADLESS_DIR/times" || die "query failed"
     done
@@ -116,8 +128,9 @@ measure() (
       | with_entries(.value |= (. * 1000 | round) / 1000);
     def times: {openMs:(map(.openMs // empty) | stats), queryMs:(map(.queryMs // empty) | stats)};
     if any(.[]; .error) then error(map(.error // empty) | unique | join(", "))
+    elif (.[1].queryMs // 0) <= 0 then error("missing first edit")
     elif length != ($rounds + 1) * $batch or ($memory | length) != $rounds / 20 then error("missing samples") else . end |
-    {menu:$menu, apps:.[0].apps, menuItems:$items, firstOpenMs:.[0].openMs,
+    {menu:$menu, apps:.[0].apps, menuItems:$items, firstOpenMs:.[0].openMs, firstQueryMs:.[1].queryMs,
      idleSeconds:5, cpuMs:($ticks*1000/$hz), tickMs:(1000/$hz)} + $idle +
     (.[$batch:] | times) +
     (if $resident then
@@ -133,7 +146,7 @@ measure() (
 # Replay both revisions with the same harness, applications and installed
 # menu. No checkout switches or live shell changes, even in a linked plugin.
 compare_release() (
-  local revision=8980e242870eaa477d9189ee0b2eb3ae0c2fe386  # 0.1.8
+  local revision=fe51254a8577a56318ad13a1f44375c60b284e36  # 0.1.10
   local dir menu side trial source=${HEADLESS_SOURCE:-$headless_repo}
   local -a pair
   umask 077
@@ -141,7 +154,7 @@ compare_release() (
   trap 'rm -rf -- "$dir"' EXIT
   mkdir "$dir/release" || die "cannot prepare comparison"
   GIT_NO_LAZY_FETCH=1 git -C "$headless_repo" archive "$revision" | tar -C "$dir/release" -xf - ||
-    die "the 0.1.8 commit is required locally for --check"
+    die "the 0.1.10 commit is required locally for --check"
   for menu in "Hatchway Memory" Hatchway "Hatchway Applications" "Hatchway Mixed"; do
     for trial in 1 2 3; do
       pair=(baseline current)
@@ -169,7 +182,10 @@ case "${1:-}" in
   --stress) measure Hatchway 120 ;;
   --stress-apps) measure "Hatchway Applications" 120 ;;
   --memory) measure Hatchway 20 profile ;;
+  --memory-4k) measure "Hatchway Memory 4K" 20 4k ;;
+  --emoji) measure Hatchway 0 emoji ;;
   --mixed) mixed ;;
+  --sustained) mixed 80 ;;
   --check) compare_release ;;
-  *) echo "usage: tests/performance.sh [--stress|--stress-apps|--memory|--mixed|--check]" >&2; exit 2 ;;
+  *) echo "usage: tests/performance.sh [--stress|--stress-apps|--memory|--memory-4k|--emoji|--mixed|--sustained|--check]" >&2; exit 2 ;;
 esac

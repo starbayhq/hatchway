@@ -4,7 +4,7 @@
 
 Run `tests/release.sh` from the development checkout on an idle Omarchy machine. It checks the changes since
 the local `origin/main`, validates the plugin, runs the unit, offscreen QML and headless suites, profiles memory
-and compares performance with 0.1.8. Set `HATCHWAY_RELEASE_BASE` to choose another local commit for the
+and compares performance with 0.1.10. Set `HATCHWAY_RELEASE_BASE` to choose another local commit for the
 version check. That setting leaves the performance baseline pinned. Both commits must be available locally.
 
 The script prints the location of its private reports under the user cache. It runs the GUI tests one at
@@ -25,8 +25,9 @@ Each keeps its own search, presentation and result limits.
 - **Opening** starts at the plugin’s `open` call and ends when the window has the keyboard and reveals its content.
   The shell has already loaded the plugin. The first opening is separate from the next 20.
 - **Typing** times synchronous query and row updates for each prefix of `firefox`, `network` and `shutdown`.
-  It excludes input delivery, field clearing, deferred painting and the warm-up round. The test checks that
-  both launchers find the Firefox app and the Shutdown command.
+  `firstQueryMs` measures the first `f`, including any search index preparation. The `queryMs` distribution
+  excludes the warm-up round. Both exclude input delivery, field clearing and deferred painting. The test
+  checks that both launchers find the Firefox app and the Shutdown command.
 - **Idle CPU** counts the private shell process’s CPU time during five seconds hidden, starting one second
   after the last close. A zero means no observed CPU ticks. The record includes the tick duration.
 - **Memory** is that process’s proportional share of resident memory (`pssKiB`) after the idle interval.
@@ -48,11 +49,19 @@ and typing test and measures once more after the idle interval.
 These are estimates of the extra memory in this shell, including the launcher surface and Qt allocations.
 They exclude helper processes. Shared pages and garbage collection can move the readings between runs.
 
+Use `tests/performance.sh --memory-4k` for the same test at 3840×2160 and 1.6× scaling. The hidden layer
+needs space for the card, while the open layer covers the output. The software renderer charges buffers
+to the shell differently from a desktop GPU.
+
+`tests/performance.sh --emoji` starts with the same resident menu at 1280×800. It opens Hatchway directly
+on the emoji picker, timing the first catalog load through to the keyboard and content becoming ready.
+It checks that the grid has a selection with a title.
+
 ## Sustained use
 
 Run `tests/performance.sh --stress` to repeat the same workload in one Hatchway process.
 After warm-up it checks 120 openings and 3,000 edits, including 360 clears. For each prefix and clear,
-the selected item and ordered row IDs must match the first measured round. A mismatch fails the run.
+the selected item and ordered row IDs must match the initial round, including the first edit. A mismatch fails the run.
 
 Run `tests/performance.sh --stress-apps` for the same number of openings and edits through the Applications
 shortcut. It uses `terminal` in place of `shutdown` and checks that every result is an app.
@@ -78,10 +87,14 @@ Keep the benchmark and the installed menu fixed.
 a snippet and a new file. A script reads the file, and the test copies its output and finds that round’s text
 in Clipboard History. It samples memory every four rounds and again a second after the last close.
 
+`tests/performance.sh --sustained` extends this to 80 rounds with the same 225 apps and installed menu
+as the search tests. It types 3,680 characters across six features in one shell. Compare the 20 memory
+samples and the final idle reading with the same run on the baseline. This longer workload is optional.
+
 ## Regression checks
 
 `tests/performance.sh --check` runs the resident menu profile, All, Applications and the mixed workload
-against the local Git archive of 0.1.8 (`8980e24`) and the checkout using the same test harness.
+against the local Git archive of 0.1.10 (`fe51254`) and the checkout using the same test harness.
 It prints one JSON record per paired trial.
 The selected item and ordered row IDs must agree on every search prefix and clear. A wrong result, missing
 sample or missed 100 ms limit fails the command immediately.
@@ -90,6 +103,7 @@ sample or missed 100 ms limit fails the command immediately.
 | --- | --- |
 | First opening and 95th percentile of reopens (20 in the profile, 120 in each search workload) | Each at most 100 ms |
 | Median of six 20-opening batches’ 95th percentiles | Up to 17 ms above baseline, one frame at 60 Hz |
+| First query in the resident menu profile, All and Applications | Increase of at most 50% or 2 ms, whichever is larger |
 | Median and 95th percentile query time | Increase of at most 25% or 0.25 ms, whichever is larger |
 | CPU during five seconds hidden | Up to two additional clock ticks |
 | Anonymous memory added to the resident menu before the first opening and at rest after 20 rounds | Up to 16 MiB above baseline at each stage |
@@ -107,7 +121,8 @@ passes, a third decides. Each record reports `pass`, `repeat` or `fail` and list
 
 `tests/smoke.sh --status` reads the current state without changing it. It checks the mapped layer against its
 monitor’s scale and rotation, the keyboard request and the active submap. Use it with the display awake or
-asleep, or after changing monitors. A hidden launcher must leave the keyboard and shortcuts available.
+asleep, or after changing monitors. The hidden layer fits the card and must leave the keyboard and
+shortcuts available. The open layer must cover the whole monitor.
 
 Run `tests/smoke.sh` without arguments only on an idle, awake desktop with Hatchway closed. It opens and
 closes the launcher five times and verifies that focus and the default submap return. It never types,

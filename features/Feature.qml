@@ -48,7 +48,8 @@ Item {
   // ------------------------------------------------------------- its views
 
   // The view kinds it answers for, and how each looks: {layout: "list" | "split"
-  // (with detail()) | "grid" | "prompt" (one line of text, then submit()),
+  // (with detail()) | "grid" (optional cellTitle(id) for the selection)
+  // | "prompt" (one line of text, then submit()),
   // placeholder, filters: [{id, title}], empty (core/EmptyStates.js), …}.
   property var kinds: []
   property var view: ({ layout: "list" })

@@ -8,9 +8,8 @@ import qs.Commons as Commons
 import qs.Ui
 import "../core/Keymap.js" as Keymap
 
-// The launcher on screen: a layer surface that stays mapped while hidden, so
-// opening it only takes a frame, and the card in it. Session.qml decides what
-// it shows and what keys and clicks do.
+// The launcher on screen: a layer surface that stays mapped while hidden,
+// and the card in it. Session.qml decides what it shows and what keys and clicks do.
 PanelWindow {
   id: window
 
@@ -78,7 +77,22 @@ PanelWindow {
   // waits for it too: the frame that shows it also sends the request.
   property bool releasing: false
   onHasKeyboardChanged: if (!window.hasKeyboard) window.releasing = false
-  anchors { top: true; bottom: true; left: true; right: true }
+  // Keep enough space for the warm card, without retaining screen-sized
+  // buffers while idle. When shown the layer covers the whole output again
+  // to catch clicks outside the card. Wait for that size before revealing it.
+  readonly property int cardWidth: Look.px(750)
+  readonly property int cardHeight: Look.px(475)
+  // Give back input at once, at the existing size. Keep the buffer for two
+  // 60 Hz frames after release so an immediate reopen avoids two resizes.
+  property bool expanded: false
+  Timer {
+    interval: 32
+    running: window.expanded && !window.shown && !window.hasKeyboard
+    onTriggered: window.expanded = false
+  }
+  anchors { top: true; left: true; bottom: window.expanded; right: window.expanded }
+  implicitWidth: Math.min(window.screen?.width || window.cardWidth, window.cardWidth + 2 * Style.gapsOut)
+  implicitHeight: Math.min(window.screen?.height || window.cardHeight, window.cardHeight + 2 * Style.gapsOut)
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
   WlrLayershell.namespace: "hatchway"
@@ -111,6 +125,7 @@ PanelWindow {
       warmUp.cancelled = true
       warmUp.drawing = false
       if (window.usingHyprland) focusTimeout.restart()
+      window.expanded = true
       window.mapOnFocusedScreen()
       // The first scale change can predate Hyprland's monitor list.
       if (!window.scaleReady) Hyprland.refreshMonitors()
@@ -137,14 +152,14 @@ PanelWindow {
     && Math.round(window.devicePixelRatio * 120) === Math.round(Math.max(1, window.targetMonitor.scale) * 120))
   readonly property bool contentReady: window.shown && !window.releasing && !!window.screen
     && window.scaleReady && window.width === window.screen.width && window.height === window.screen.height
-  property bool contentRevealed: false
-  onContentReadyChanged: {
-    if (window.contentRevealed && window.shown && window.usingHyprland) focusTimeout.restart()
-    window.contentRevealed = false
-    // Size and scale arrive while Qt is still updating the window; reveal once
-    // its layout has caught up.
-    if (window.contentReady) Qt.callLater(function() { if (window.contentReady) window.contentRevealed = true })
-  }
+  // On the first resize, let Qt commit the keyboard request before it
+  // paints the cold card. Later resizes can draw in the very same frame.
+  property bool firstLayout: true
+  onContentReadyChanged: if (window.contentReady && window.firstLayout)
+    Qt.callLater(function() { if (window.contentReady) window.firstLayout = false })
+  readonly property bool contentRevealed: window.contentReady && !window.firstLayout
+    && window.contentItem.width === window.width && window.contentItem.height === window.height
+  onContentRevealedChanged: if (!window.contentRevealed && window.shown && window.usingHyprland) focusTimeout.restart()
   // Live monitor scaling emits no Hyprland event, so refresh the cached scale.
   onDevicePixelRatioChanged: if (window.usingHyprland) Hyprland.refreshMonitors()
   // Also what keeps the mapped surface blank while hidden: contentReady needs shown.
@@ -210,7 +225,7 @@ PanelWindow {
   // on-screen keyboard, instead of a quarter of the way down.
   readonly property bool narrow: width < Look.px(500)
   readonly property int narrowTop: Style.bar.sizeHorizontal + Style.gapsOut
-  readonly property int fullHeight: Math.min(Look.px(475), height - Style.gapsOut - (window.narrow ? window.narrowTop : Style.gapsOut))
+  readonly property int fullHeight: Math.min(window.cardHeight, height - Style.gapsOut - (window.narrow ? window.narrowTop : Style.gapsOut))
   readonly property int headerHeight: Look.px(66)
   readonly property int footerHeight: Look.px(42)
   // Popups stay inside the card, whatever its size and the zoom.
@@ -247,7 +262,7 @@ PanelWindow {
 
   BorderSurface {
     id: card
-    width: Math.min(Look.px(750), window.width - Style.gapsOut * 2)
+    width: Math.min(window.cardWidth, window.width - Style.gapsOut * 2)
     height: session.compact ? window.headerHeight + card.borderTop + card.borderBottom : window.fullHeight
     radius: Style.cornerRadius
     anchors.horizontalCenter: parent.horizontalCenter

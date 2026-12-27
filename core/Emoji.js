@@ -24,16 +24,15 @@ var TONES = [
 var INITIAL = /(^|[\s:(-])([a-z])/g
 function capitalize(_, pre, ch) { return pre + ch.toUpperCase() }
 
-// Search the same entries the grid uses. Keep the original name for matching
-// and the title-cased label for display. Keywords in data/emoji.json are
-// individual words separated by spaces, which Matcher accepts as one string.
+// Keep the original name for matching. The bundled keywords are individual
+// words separated by spaces, which Matcher accepts as one string.
 function parse(dataRaw) {
   var data
   try { data = JSON.parse(String(dataRaw || "")) } catch (e) { return { groups: [], list: [] } }
   var groups = data.groups || []
   var list = (data.emoji || []).map(function(r) {
     return {
-      id: r[0], title: r[1], label: r[1].replace(INITIAL, capitalize),
+      id: r[0], title: r[1],
       group: groups[r[2]] || "", toneable: r[3] === 1, keywords: r[4]
     }
   })
@@ -67,12 +66,13 @@ function codePoints(s) {
 }
 
 // state: { pinned: [symbol], recent: [symbol by frecency], tone, filter,
-// positions: the list's symbol index, hits: what Matcher found in the list }
+// positions: the list's symbol index, hits: what Matcher found in the list,
+// grid: only the tile fields used by the picker }
 function sections(list, query, state) {
   var filter = state.filter && state.filter !== "all" ? state.filter : ""
   var at = state.positions || positions(list)
   function entry(symbol) { return list[at[symbol]] }
-  function rows(items) { return items.map(function(e) { return candidate(e, state.tone, state.pinned) }) }
+  function rows(items) { return items.map(function(e) { return candidate(e, state.tone, state.pinned, state.grid) }) }
 
   if (String(query || "").trim()) {
     var hits = [], usual = (state.recent || []).concat(POPULAR), rank = Object.create(null)
@@ -110,10 +110,14 @@ function sections(list, query, state) {
   return out
 }
 
-function candidate(e, tone, pinned) {
-  var symbol = e.toneable ? applyTone(e.id, tone) : e.id
+function candidate(e, tone, pinned, grid) {
+  var id = "emoji:" + e.id, symbol = e.toneable && tone !== "none" ? applyTone(e.id, tone) : e.id
+  // Only the selected tile needs a name. IPC, actions and About use the
+  // full candidate, including a label we format the first time it's needed.
+  if (grid) return { id: id, symbol: symbol }
+  if (!e.label) e.label = e.title.replace(INITIAL, capitalize)
   return {
-    id: "emoji:" + e.id, type: "emoji", kind: "emoji", title: e.label, subtitle: e.group,
+    id: id, type: "emoji", kind: "emoji", title: e.label, subtitle: e.group,
     glyph: symbol, symbol: symbol, pinned: (pinned || []).indexOf(e.id) >= 0
   }
 }

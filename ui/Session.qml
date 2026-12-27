@@ -340,7 +340,7 @@ Item {
       var at = Math.max(0, Math.min(cells.length - 1, column === undefined ? session.selectedColumn : column))
       session.selectedColumn = at
       snap.itemId = cells[at].id
-      snap.title = cells[at].title
+      snap.title = session.spec.cellTitle ? session.spec.cellTitle(snap.itemId) : cells[at].title
     }
     session.selectedRow = snap
     // Argument values belong to one command; a different row starts empty.

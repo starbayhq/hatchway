@@ -33,9 +33,11 @@ esac
     return r.status
   }
   for (const args of [[""], ["--unknown"], ["--status", "extra"]]) assert.equal(run(args), 2)
-  assert.equal(run(["--status"], "false", "default", "true 0 false asleep 1.6"), 0)
-  assert.equal(run(["--status"], "false", "hatchway", "true 0 true awake 1.6"), 1)
-  assert.equal(run(["--status"], "true", "hatchway", "true 1 true awake 1.6"), 0)
-  for (const layer of ["false 1 true awake 1.6", "true 0 true awake 1.6", "true 1 false awake 1.6", "true 1 true asleep 1.6"])
+  for (const size of ["full", "small"])
+    assert.equal(run(["--status"], "false", "default", size + " 0 false asleep 1.6"), 0)
+  assert.equal(run(["--status"], "false", "default", "invalid 0 false asleep 1.6"), 1)
+  assert.equal(run(["--status"], "false", "hatchway", "small 0 true awake 1.6"), 1)
+  assert.equal(run(["--status"], "true", "hatchway", "full 1 true awake 1.6"), 0)
+  for (const layer of ["small 1 true awake 1.6", "invalid 1 true awake 1.6", "full 0 true awake 1.6", "full 1 false awake 1.6", "full 1 true asleep 1.6"])
     assert.equal(run(["--status"], "true", "hatchway", layer), 1, layer)
 })

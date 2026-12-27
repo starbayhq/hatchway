@@ -3,9 +3,14 @@
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
 start_session 1920x1200 1.5
 
+small='(.opened or .hasKeyboard or .contentRevealed | not) and .window.width > 0 and .window.height > 0 and .window.width < .screen.width and .window.height < .screen.height'
+check "the hidden layer starts smaller than the output" "$small" true
 open_launcher
 check "1920x1200 at 1.5 is 1280x800 logical" '.window | "\(.width)x\(.height)@\(.devicePixelRatio)"' "1280x800@1.5"
 shot root-1.5x
+click 1230 750
+check "a click beyond the hidden size dismisses and shrinks the layer" "$small" true
+open_launcher
 type_text "fire"
 check "typing searches" '[.selected.title, .searchPending] | join(",")' "Firefox,false"
 key ctrl+k

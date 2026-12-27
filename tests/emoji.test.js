@@ -4,6 +4,7 @@ const fs = require("node:fs")
 const path = require("node:path")
 const Emoji = require("../core/Emoji.js")
 const Matcher = require("../core/Matcher.js")
+const Rows = require("../core/Rows.js")
 
 const { groups, list } = Emoji.parse(fs.readFileSync(path.join(__dirname, "../data/emoji.json"), "utf8"))
 const state = { pinned: [], recent: [], tone: "none", filter: "all" }
@@ -19,6 +20,24 @@ test("without text: pinned, recent, then the categories; a filter leaves one", (
   assert.deepEqual(sections.slice(0, 3).map((s) => s.title), ["Pinned", "Recently Used", "Smileys & Emotion"])
   assert.deepEqual(sections[1].rows.map((r) => r.symbol), ["👍"])
   assert.deepEqual(Emoji.sections(list, "", { ...state, filter: "Flags" }).map((s) => s.title), ["Flags"])
+})
+
+test("the grid keeps only tile data while lookups and search still return full names", () => {
+  const { list } = Emoji.parse(JSON.stringify({ groups: ["People"], emoji: [
+    ["👋", "waving hand", 0, 1, "bye hello wave"], ["🤷", "person shrugging", 0, 1, "doubt"]
+  ] }))
+  const options = { ...state, pinned: ["👋"], recent: ["🤷"], tone: "medium" }
+  const grid = Emoji.sections(list, "", { ...options, grid: true })
+  const rows = Rows.layout(grid, { layout: "grid", columns: Emoji.COLUMNS })
+  assert.deepEqual(JSON.parse(rows.at(-1).cellsJson), [
+    { id: "emoji:👋", symbol: "👋🏽" }, { id: "emoji:🤷", symbol: "🤷🏽" }
+  ])
+  assert.equal(Emoji.candidate(list[0], options.tone, options.pinned).title, "Waving Hand")
+  const search = Emoji.sections(list, "wave", { ...options, hits: Matcher.hits(list, "wave") })
+  assert.deepEqual(search[0].rows[0], {
+    id: "emoji:👋", type: "emoji", kind: "emoji", title: "Waving Hand", subtitle: "People",
+    glyph: "👋🏽", symbol: "👋🏽", pinned: true
+  })
 })
 
 test("indexed emoji keep Unicode order on ties and skip symbols absent from this list", () => {

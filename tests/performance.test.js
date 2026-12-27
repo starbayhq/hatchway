@@ -8,9 +8,9 @@ function report(mixed = false) {
     round: (i + 1) * (mixed ? 4 : 20), openMs: { p95: 32 }, ...memory
   }))
   const counters = { beforeOpen: memory, samples, ...memory }
-  if (mixed) return { menu: "Hatchway Mixed", rounds: 20, ...counters }
+  if (mixed) return { menu: "Hatchway Mixed", rounds: 20, characters: 920, ...counters }
   return {
-    menu: "Hatchway", apps: 225, menuItems: 492, firstOpenMs: 75,
+    menu: "Hatchway", apps: 225, menuItems: 492, firstOpenMs: 75, firstQueryMs: 8,
     openMs: { n: 120, p95: 32 }, queryMs: { n: 2640, median: 1, p95: 3 },
     orders: Object.fromEntries(Array.from({ length: 23 }, (_, i) => ["q" + i, '["a","a","b"]'])),
     idleSeconds: 5, cpuMs: 0, tickMs: 10, ...counters
@@ -23,11 +23,20 @@ test("a stable but different selection, missing sample or changed fixture fails 
   for (const change of [
     r => { r.orders.q2 = '["b","a","b"]' }, r => { r.orders.q2 = '["a","b","a"]' },
     r => { r.queryMs.n-- }, r => { r.apps++ }, r => { r.samples.pop() },
-    r => { delete r.openMs.p95 }
+    r => { delete r.openMs.p95 }, r => { delete r.firstQueryMs }
   ]) {
     const current = report()
     change(current)
     assert.throws(() => compare(base, current), assert.AssertionError)
+  }
+  assert.throws(() => compare(report(true), { ...report(true), characters: 919 }), assert.AssertionError)
+})
+
+test("the first edit has its own budget before the warm samples", () => {
+  for (const [menu, firstQueryMs, budget] of [["Hatchway", 8, 12], ["Hatchway Applications", 2, 4]]) {
+    const base = { ...report(), menu, firstQueryMs }
+    assert.deepEqual(compare(base, { ...base, firstQueryMs: budget }), [])
+    assert.deepEqual(compare(base, { ...base, firstQueryMs: budget + 1 }).map(f => f.name), ["firstQueryMs"])
   }
 })
 
@@ -45,7 +54,7 @@ test("a single heap peak is tolerated, sustained or idle growth fails both workl
 test("the resident profile budgets added memory before opening and after use independently", () => {
   function profile(resident, startup = 110000, idle = 95000) {
     return {
-      menu: "Hatchway Memory", apps: 225, menuItems: 492, firstOpenMs: 75,
+      menu: "Hatchway Memory", apps: 225, menuItems: 492, firstOpenMs: 75, firstQueryMs: 8,
       openMs: { n: 20, p95: 32 }, queryMs: { n: 440 }, idleSeconds: 5, tickMs: 10,
       resident: { anonKiB: resident }, beforeOpen: { anonKiB: resident + startup }, anonKiB: resident + idle,
       addedBeforeOpen: { anonKiB: startup }, addedAfterUse: { anonKiB: idle }

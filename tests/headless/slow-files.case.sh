@@ -121,7 +121,9 @@ release rg
 check_output "keys wait in order, also when the list of files changes meanwhile" report-old.txt opened
 
 echo "taking Enter back"
-for change in "typing: type_text s" "Esc: key Escape" "a click: click $(center .queryInput)"; do
+# Read the field's position after fresh opens the full-size layer.
+click_field() { click $(center .queryInput); }
+for change in "typing: type_text s" "Esc: key Escape" "a click: click_field"; do
   fresh
   key ctrl+a
   type_text "taxe"

@@ -21,13 +21,16 @@ desktop_status() {
         local m = l.monitor
         local w, h = m.width, m.height
         if m.transform % 2 == 1 then w, h = h, w end
-        local fits = math.abs(l.w - w / m.scale) <= 1 and math.abs(l.h - h / m.scale) <= 1
-        return string.format("%s %d %s %s %g", tostring(fits), l.keyboard_interactivity or l.interactivity,
+        w, h = w / m.scale, h / m.scale
+        local full = math.abs(l.w - w) <= 1 and math.abs(l.h - h) <= 1
+        local fits = l.w > 0 and l.h > 0 and l.w <= w + 1 and l.h <= h + 1
+        return string.format("%s %d %s %s %g", full and "full" or fits and "small" or "invalid", l.keyboard_interactivity or l.interactivity,
                              tostring(m.focused), m.dpms_status and "awake" or "asleep", m.scale)
       end
     end') || return 1
   read -r fits keyboard focused power scale <<<"$layer"
-  [[ $fits == true && -n $scale && -n $map ]] || { bad "expected a mapped Hatchway layer matching its monitor size and scale"; return 1; }
+  [[ ( $fits == full || ( $opened == false && $fits == small ) ) && -n $scale && -n $map ]] ||
+    { bad "expected a mapped layer fitting its monitor and covering it when open"; return 1; }
   printf '        %s at %s×, open=%s, keyboard=%s, submap=%s\n' "$power" "$scale" "$opened" "$keyboard" "$map"
   [[ -z ${1:-} || $opened == "$1" ]] || return 1
   if [[ $opened == true ]]; then

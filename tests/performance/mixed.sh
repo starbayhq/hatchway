@@ -1,8 +1,9 @@
 # Reuse one shell across searches, file scans, script runs and clipboard updates.
 # Sourced by tests/performance.sh, with the regular headless harness.
 mixed() (
-  local rounds=20 i turn pid proc initial idle deadline
+  local rounds=${1:-20} i turn pid proc initial idle deadline characters=0
   before_launch() {
+    if ((rounds > 20)); then prepare_catalog; fi
     local scripts=$HEADLESS_DIR/home/.config/hatchway/script-commands db=$HEADLESS_DIR/home/.local/share/hatchway/db
     mkdir -p "$scripts" "$db"
     echo '{"snippets":[{"id":"note","title":"Note","text":"meeting agenda"}]}' >"$db/snippets.json"
@@ -20,6 +21,7 @@ SCRIPT
     type_text "$2" || die "could not type in $1"
     wait_for '[.view,.query,.selected.title,.searchPending] | join("|")' "$1|$2|$3|false" ||
       die "$turn: expected $3 in $1, got $got"
+    ((characters += ${#2}))
   }
 
   start_session
@@ -60,9 +62,10 @@ SCRIPT
     fi
   done
   sleep 1
+  [[ $(session_shell_pid) == "$pid" ]] || die "shell restarted during mixed use"
   idle=$(memory "$proc") || die "missing memory counters"
-  jq -sce --argjson rounds "$rounds" --argjson initial "$initial" --argjson idle "$idle" '
+  jq -sce --argjson rounds "$rounds" --argjson characters "$characters" --argjson initial "$initial" --argjson idle "$idle" '
     if length != $rounds / 4 then error("missing samples") else
-      {menu:"Hatchway Mixed", rounds:$rounds, beforeOpen:$initial, samples:.} + $idle end' "$HEADLESS_DIR/memory" ||
+      {menu:"Hatchway Mixed", rounds:$rounds, characters:$characters, beforeOpen:$initial, samples:.} + $idle end' "$HEADLESS_DIR/memory" ||
     die "incomplete mixed workload"
 )

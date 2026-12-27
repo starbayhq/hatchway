@@ -8,12 +8,15 @@ Omarchy’s bar, menus and notifications run in one process, `omarchy-shell`, an
 more. It needs nothing that Omarchy doesn’t already install, it takes its colors and font from your theme as that
 changes, and a key reaches it without starting a program.
 
-Its window is there from the start, transparent and without the keyboard, so opening it only means showing it.
+Its window stays mapped, transparent and without the keyboard while hidden. It needs only enough space
+for the card until you open it. Then it covers the monitor so a click anywhere outside the card closes it.
+It shrinks after giving back the keyboard. An immediate reopen can reuse the full window.
 Hatchway checks Omarchy’s menu again on each opening. If the answers are the same, it can reuse the list it drew
 before you opened it. A new clipboard entry leaves that list alone too.
 
 The hidden draw prepares the visible rows and one color glyph. The first emoji lookup or visit to the
-picker loads the full catalog. If Hatchway stays hidden through the draw, it asks Qt to collect temporary
+picker loads the full catalog. The grid draws symbols and looks up the title of the selected tile.
+If Hatchway stays hidden through the draw, it asks Qt to collect temporary
 objects once. Opening early cancels the rest of that work.
 
 The card waits for the monitor’s size and scale so the first frame is sharp. Hyprland’s shortcuts stay available
@@ -35,7 +38,8 @@ Omarchy’s menu alone has almost 500 items, so most of the work is leaving thin
 - A guess at an Omarchy command that acts at once is never under `↵`. It comes last, as “Did you mean…”. `mouse` must
   not install Muse.
 
-The matcher prepares search text as it needs it. Starting in Applications skips the menu and other commands.
+The matcher prepares search text as it needs it. It waits for a second word before searching menu paths.
+Starting in Applications skips the menu and other commands.
 Switching to All fills in the missing entries, and replacing the list discards its old index. The
 [performance tests](performance.md) check both paths over repeated openings.
 

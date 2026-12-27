@@ -17,7 +17,10 @@ function compare(base, current) {
   function sustained(run) {
     const n = mixed ? 5 : 6
     assert.equal(run.samples.length, n, "incomplete memory samples")
-    if (mixed) assert.equal(run.rounds, 20)
+    if (mixed) {
+      assert.equal(run.rounds, 20)
+      assert.equal(run.characters, 920)
+    }
     run.samples.forEach(({ round, anonKiB }, i) => {
       assert.equal(round, (i + 1) * (mixed ? 4 : 20))
       assert.ok(anonKiB > 0 && Number.isFinite(anonKiB))
@@ -46,11 +49,14 @@ function compare(base, current) {
     for (const run of [base, current]) {
       assert.equal(run.openMs.n, profile ? 20 : 120)
       assert.equal(run.queryMs.n, profile ? 440 : 2640)
+      assert.ok(run.firstQueryMs > 0, "missing first edit")
       assert.equal(run.idleSeconds, 5)
       assert.ok(Number.isFinite(run.tickMs) && run.tickMs > 0)
     }
     limit("firstOpenMs", base.firstOpenMs, current.firstOpenMs, Infinity, 100)
     limit("openP95ms", base.openMs.p95, current.openMs.p95, Infinity, 100)
+    // One cold measurement per process is noisier than the warm distribution.
+    limit("firstQueryMs", base.firstQueryMs, current.firstQueryMs, Math.max(2, base.firstQueryMs / 2))
     if (profile) return failures
     for (const run of [base, current]) assert.equal(Object.keys(run.orders).length, 23, "missing search prefixes")
     for (const prefix of Object.keys(base.orders))

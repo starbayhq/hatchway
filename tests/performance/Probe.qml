@@ -29,6 +29,7 @@ Item {
       apps: host.apps.length,
       opened: menu.opened, hasKeyboard: keyboard, contentRevealed: panel.contentRevealed,
       scaleReady: stock ? panel.strictReady : panel.contentReady,
+      emojiSelected: !stock && panel.session.view.kind === "emoji" && !!panel.session.selectedRow?.title,
       rows: stock ? menu.displayRows.length : panel.session.rows.count, openMs: openMs
     }
   }
@@ -84,8 +85,10 @@ Item {
       case "orders": return orders
       case "applicationsOnly": applicationsOnly = true; return true
       case "show":
+      case "emoji":
         openMs = 0
         opening.restartNs()
+        if (request.op === "emoji") return menu.launcher.run("builtin:emoji-picker")
         if (applicationsOnly) menu.launcher.showOnly("applications")
         else menu.open("{}")
         return true

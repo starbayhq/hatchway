@@ -131,6 +131,23 @@ test("a query can span a title, subtitle and keywords, but a menu path alone is 
   assert.deepEqual(matched("install library"), ["install.reader"])
 })
 
+test("only a second word needs the menu path, including after a single-word search", () => {
+  let reads = 0
+  const rows = [
+    { id: "install", title: "Éditeur", place: "Setup › Outils", get subtitle() { reads++; return this.place }, keywords: ["écrire"] },
+    app("mytool", { subtitle: "MyTool" })
+  ]
+  const matches = query => Object.keys(M.hits(rows, query))
+  assert.deepEqual(matches("e"), ["install"])
+  assert.deepEqual(matches("outils"), [])
+  assert.equal(reads, 0)
+  assert.deepEqual(matches("outils ecrire"), ["install"])
+  assert.deepEqual(matches("setup outils"), [])
+  assert.deepEqual(matches("my tool"), ["mytool"])
+  assert.deepEqual(matches("outils"), [])
+  assert.equal(reads, 1)
+})
+
 test("a menu's name only narrows down what is in it, and an app goes before the entries about it", () => {
   const entry = (title, place) => ({ id: place + title, type: "command", title, subtitle: place, place })
   const items = [entry("Chrome", "Install › Browser"), entry("DNS", "Setup › Network"), entry("Setup", ""), app("Google Chrome")]

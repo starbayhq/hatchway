@@ -20,7 +20,7 @@ check_output "its glyph comes back too" true selected_glyph
 close_launcher
 open_view builtin:emoji-picker
 type_text avocado
-check "the grid has a result" .selected.rowKind cells
+check "the selected tile has its full title" '[.selected.rowKind,.selected.title] | join("|")' 'cells|Avocado'
 key ctrl+k
 check "the actions are open" .actionPanelOpen true
 back=$(state '.queryInput | "\(.x - 26 | round) \(.y + .height / 2 | round)"')

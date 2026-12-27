@@ -21,6 +21,7 @@ Feature {
   supersedes: ["omarchy:trigger.emoji"]
   view: ({
     layout: "grid", columns: Emoji.COLUMNS, placeholder: "Search Emoji & Symbols…",
+    cellTitle: function(id) { return emoji.candidateFor(id).title },
     empty: {
       glyph: "\uf118", title: "No Emoji to Show", message: "The emoji list could not be read. Reinstalling Hatchway restores it.",
       noMatchTitle: "No Matching Emoji", noMatchMessage: "Try a simpler word, like smile or heart."
@@ -41,14 +42,16 @@ Feature {
 
   readonly property var history: store.loaded ? store.doc : { items: {}, pinned: [], skinTone: "none" }
 
-  function sections(request) {
+  function search(request, callback) { callback(emoji.results(request, true)) }
+  function sections(request) { return emoji.results(request, false) }
+  function results(request, grid) {
     var data = emoji.loadCatalog()
     var doc = emoji.history, now = Date.now() / 1000
     var scores = Object.create(null), recent = Object.keys(doc.items)
     recent.forEach(function(s) { scores[s] = Frecency.score(doc.items[s].anchor, now) })
     recent.sort(function(a, b) { return scores[b] - scores[a] })
     return Emoji.sections(data.list, request.query, {
-      pinned: doc.pinned, recent: recent, tone: doc.skinTone, filter: request.filter,
+      pinned: doc.pinned, recent: recent, tone: doc.skinTone, filter: request.filter, grid: grid,
       positions: data.positions, hits: Matcher.hits(data.list, request.query)
     })
   }
