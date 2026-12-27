@@ -104,12 +104,17 @@ Changes to the folders and exclusions take effect when you return from Settings.
 
 ## Add to Logbook
 
-Sign in to [Logbook](https://github.com/starbayhq/logbook) in your default browser. In Hatchway press `Ctrl+,`,
-find **Logbook Address** and enter the same server address, leaving out `/log`. For example, use
-`https://notes.example.com` or Logbook’s local default, `http://127.0.0.1:1248`. Clear the setting to turn it off.
+Sign in to [Logbook](https://github.com/starbayhq/logbook) in your default browser. Press `Ctrl+,` in Hatchway
+and open **Logbook Address**. Check the suggested Quick Log address or paste your own, such as
+`https://notes.example.com/log` or `http://127.0.0.1:1248`. Press `↵` to save the server address, or `Esc` to cancel.
+Clear the setting to turn it off. On the saved setting, `Ctrl+K` → **Check Logbook Connection** tests whether
+the server offers sharing. It can’t tell whether your browser is signed in.
 
-Type in **All**, select **Add to Logbook** under **Use “…” with…** and press `↵`. A new draft opens for review.
-Press **Save** or start editing to keep it. An open Quick Log stays as you left it.
+- In **All**, type something and choose **Add to Logbook** under **Use “…” with…**.
+- In **Clipboard History**, select text or a link and press `Ctrl+K` → **Add to Logbook**. This leaves the
+  clipboard alone. Images, file lists and copies over 8 KiB are left out because the history keeps only a preview in memory.
+
+Press **Save** or start editing the new draft to keep it. An open Quick Log stays as you left it.
 
 If the browser wasn’t ready, open Logbook there first. Within a minute, type anything in **All**, select
 **Add to Logbook** and press `Ctrl+K` → **Reopen Last Draft**.

@@ -119,7 +119,7 @@ Feature {
   function actions(id) {
     var row = settings.parse(id)
     switch (row.kind) {
-      case "": return Settings.actionsFor(row.setting, settings.valueOf(row.setting), settings.defaultOf(row.setting))
+      case "": return Settings.actionsFor(row.setting, settings.valueOf(row.setting), settings.defaultOf(row.setting), settings.host.notebook.rowId)
       case "-option": return Settings.optionActions(row.setting, settings.valueOf(row.setting), row.option)
       case "-add": return [{ id: "open", title: "Add " + row.setting.noun, shortcut: "↵", section: "primary", icon: "edit" }]
       case "-enable": return [{ id: "open", title: "Enable Command", shortcut: "↵", section: "primary", icon: "enable" }]
@@ -162,11 +162,16 @@ Feature {
       return { toast: { style: "success", title: "Alias removed" } }
     }
     var value = settings.valueOf(setting)
+    if (setting.key === "logbookUrl" && action.startsWith("logbook:")) return settings.host.notebook.perform("check", action)
     if (row.kind === "-add") return settings.ask(setting, "Add " + setting.noun)
     if (row.kind === "-option") return settings.choose(action, setting, value, row.option)
     if (action === "reset" || setting.type === "toggle") {
       settings.save(setting, action === "reset" ? settings.defaultOf(setting) : !value)
       return {}
+    }
+    if (setting.key === "logbookUrl" && !value) {
+      var suggested = settings.host.notebook.quickLogAddress()
+      if (suggested) return settings.ask(setting, "Use Quick Log’s address?", suggested)
     }
     if (setting.type === "number" || setting.type === "address") return settings.ask(setting, setting.title, value)
     return { push: { kind: "setting", title: setting.title, key: setting.key } }

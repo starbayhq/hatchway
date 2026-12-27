@@ -1,8 +1,10 @@
 import QtQuick
+import Quickshell.Io
+import "../services"
+import "../core/Schema.js" as Schema
 import "../core/Web.js" as Web
 
-// An explicit destination for the text in All. No note index or searches
-// against the server. Only the user's browser talks to Logbook.
+// Only the user's browser handles drafts and sign-in.
 Feature {
   id: logbook
 
@@ -10,11 +12,46 @@ Feature {
   readonly property string origin: logbook.host.configProblem ? "" : logbook.host.config.logbookUrl.replace(/\/$/, "")
   // A row held open in the action panel must never send to a new address.
   property int revision: 0
-  readonly property string rowId: "logbook:draft:" + logbook.revision
+  readonly property string rowId: logbook.origin ? "logbook:draft:" + logbook.revision : ""
   onOriginChanged: {
     logbook.revision++
+    probe.cancel()
     logbook.lastDraft = ""
     logbook.host.rowsChanged("root")
+  }
+
+  // Read only when editing a blank address. Flight Kit keeps the address
+  // in a file. Logbook's own installer puts it in the shortcut.
+  FileView { id: address; preload: false; blockLoading: true; printErrors: false }
+  function quickLogAddress() {
+    address.path = logbook.host.paths.config + "/../flight-kit/logbook.url"
+    var urls = [address.text().trim()]
+    address.path = ""
+    for (var command in logbook.host.hotkeys) {
+      var match = /^(?:~\/\.local\/bin\/)?logbook-entry (https?:\/\/\S+)$/.exec(command)
+      if (match) urls.push(match[1])
+    }
+    var valid = urls.filter(u => u && Schema.validConfigValue("logbookUrl", u)).map(u => u.replace(/\/$/, ""))
+    return new Set(valid).size === 1 ? valid[0] : ""
+  }
+
+  // Check the public share target, without cookies, redirects or draft text.
+  Script { id: probe }
+  loading: probe.running
+  function check(id) {
+    probe.queue({
+      script: "exec curl -qfs --globoff --max-time 5 --max-filesize 16384 --config -",
+      input: 'url = "' + logbook.origin + '/manifest.webmanifest"\n',
+      done: function(output, code) {
+        if (id !== logbook.rowId) return
+        var app
+        try { app = JSON.parse(output) } catch (e) {}
+        if (!code && app?.short_name === "Logbook" && app.share_target?.action === "/share" && app.share_target.method === "POST")
+          logbook.host.toast("success", "Logbook is reachable")
+        else logbook.host.toast("failure", "Could not verify Logbook at this address")
+      }
+    })
+    return {}
   }
 
   function fallbacks() {
@@ -36,6 +73,7 @@ Feature {
 
   function perform(action, id, request) {
     if (!logbook.origin || id !== logbook.rowId) throw new Error("Check the Logbook address in Settings")
+    if (action === "check") return logbook.check(id)
     if (action !== "open" && action !== "retry") throw new Error("Unknown Logbook action")
     if (action === "retry" && !logbook.lastDraft) throw new Error("The last draft has expired")
     if (logbook.host.browser.busy) throw new Error("The browser is still opening. Try again in a moment.")

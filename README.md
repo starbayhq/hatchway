@@ -114,6 +114,8 @@ and its exchange rates are more than 12 hours old, it checks
 You can turn off Exchange Rates in Settings.
 
 Web searches and web addresses go to your browser when you open them.
+If you enable Logbook, your browser sends the text you choose as a draft.
+Checking the connection requests only the server’s public web app manifest.
 Other quicklinks go to the app that handles the file or link. Script
 commands receive the arguments you enter and can use the network.
 

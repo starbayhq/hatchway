@@ -43,7 +43,7 @@ Feature {
     return entry
   }
 
-  function actions(id) { return ClipboardHistory.actionsFor(history.entryFor(id), history.host.activeApp()?.name) }
+  function actions(id) { return ClipboardHistory.actionsFor(history.entryFor(id), history.host.activeApp()?.name, history.host.notebook.rowId) }
   function detail(id) { return ClipboardHistory.detail(history.entryFor(id)) }
   function about(id) { return history.detail(id).info }
   function confirmation(action) {
@@ -63,6 +63,8 @@ Feature {
       return { toast: { style: "success", title: "History cleared" } }
     }
     var e = history.entryFor(id)
+    if (action.startsWith("logbook:") && ClipboardHistory.canShare(e))
+      return history.host.notebook.perform("open", action, { rawQuery: e.text })
     switch (action) {
       case "open":
       case "paste":

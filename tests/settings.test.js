@@ -18,12 +18,13 @@ test("every key of config.json can be changed, and every choice it allows is off
 test("Logbook is opt-in and only takes an origin the browser can use for sharing", () => {
   const key = "logbookUrl", typed = (text) => S.typed(S.find(key), "", text)
   assert.equal(Schema.configDefaults[key], "")
-  assert.equal(typed("  https://notes.example.test/ "), "https://notes.example.test")
+  for (const suffix of ["/", "/log", "/log/", "/log?small"])
+    assert.equal(typed("  https://notes.example.test:8443" + suffix + " "), "https://notes.example.test:8443")
   for (const good of ["", "https://notes.example.test:9443/", "http://localhost", "http://127.0.0.1:8000", "http://[::1]:65535"])
     assert.ok(Schema.validConfigValue(key, good), good)
   for (const bad of ["/", "https://host//", "http://notes.example.test", "http://localhost.example.test", "https://user@host",
     "https://host/entry", "https://host?key=x", "https://host#log", "https://host:0", "https://host:65536", "file:///notes",
-    "https://a..b", "https://notes test", "https://host\\@elsewhere"])
+    "https://host/note/log", "https://host/log?key=x", "https://a..b", "https://notes test", "https://host\\@elsewhere"])
     assert.equal(Schema.validConfigValue(key, typed(bad)), false, bad)
 })
 

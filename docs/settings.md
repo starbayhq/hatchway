@@ -51,6 +51,9 @@ Use `hatchway call <method> [json]` for a backend method. `hatchway help` lists 
 - **Exchange rates.** When you open the launcher and its exchange rates are over 12 hours old, it downloads
   new ones from `api.frankfurter.dev`. The request is always the same and holds nothing you typed. Turn Exchange Rates
   off in Settings to stop these requests.
+- **Logbook Address** can suggest a server from Quick Log’s shortcut or Flight Kit’s private address file when
+  you open the empty setting. Only `↵` saves it. **Check Logbook Connection** requests the server’s public
+  `/manifest.webmanifest` once, without sending a draft or sign-in details.
 - **Add to Logbook** sends text only when you choose it. Your default browser posts the draft to your Logbook
   address through a private page that Hatchway deletes after a minute. The text stays out of the URL and Hatchway’s
   search history. Hatchway keeps one draft in memory for a minute so you can retry. Changing the address clears it.

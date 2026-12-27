@@ -1,6 +1,15 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
+const fs = require("node:fs")
+const path = require("node:path")
 const Web = require("../core/Web.js")
+
+// Logbook opens this file in its browser tests. Compare when both projects are present.
+const fixture = process.env.LOGBOOK_FIXTURE || path.join(__dirname, "../../logbook/web/e2e/hatchway.html")
+if (process.env.LOGBOOK_FIXTURE || fs.existsSync(fixture)) test("Logbook exercises the current Hatchway handoff", () => {
+  const text = '  - [ ] Café ⛵ & "tea"\nRead https://example.com/a?b=1&c=2'
+  assert.equal(Web.logbookPage("https://notes.example.test", text), fs.readFileSync(fixture, "utf8"))
+})
 
 test("Logbook gets the exact text in a form field, never in the address or script", () => {
   const page = (text) => Web.logbookPage("https://notes.example.test", text)

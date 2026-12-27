@@ -90,7 +90,13 @@ check_output "a failed default lookup is retried with unchanged binds" 'Super H'
 
 open_launcher
 binding J
+printf 'ALT + A → Quick Log\texec\t~/.local/bin/logbook-entry https://quick.example.test/\n' >>"$HEADLESS_DIR/stub-output/omarchy-menu-keybindings"
 : | stub_output hyprctl --batch
 close_launcher
 check_output "an empty check falls back to Omarchy's help" 'Super J' shortcut music
+open_launcher
+key ctrl+comma
+type_text logbook
+key Return
+check "Quick Log's shortcut suggests its address" .query https://quick.example.test
 exit $headless_fail

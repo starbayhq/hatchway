@@ -67,7 +67,8 @@ stdin, through a private file or over the shell’s socket. [Settings](settings.
 
 Add to Logbook uses the same private page as web searches. The browser posts the text to Logbook’s share
 handler as a draft and handles sign-in. Hatchway needs no access to the notebook. Only an explicit choice
-opens a draft, even when every other destination is off.
+opens a draft, even when every other destination is off. Clipboard History uses the same handoff.
+The optional connection check reads the server’s public sharing settings only on request.
 
 ## Its own calculator
 

@@ -12,7 +12,7 @@ import "features"
 Item {
   id: backend
 
-  readonly property string version: "0.1.11"
+  readonly property string version: "0.1.12"
   readonly property var paths: Paths.resolve(function(name) { return Quickshell.env(name) })
   readonly property string desktop: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? "hyprland" : "unknown"
   readonly property double startedAt: Date.now()
@@ -56,6 +56,7 @@ Item {
   LogbookFeature { id: logbook; host: backend }
 
   readonly property alias root: rootSearch
+  readonly property alias notebook: logbook
   readonly property alias candidates: rootSearch.all
   readonly property alias candidatesRevision: rootSearch.revision
   readonly property alias runningApps: apps.running

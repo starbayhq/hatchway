@@ -11,19 +11,41 @@ page_mode() { local page; page=$(page_path); [[ $page == "$HEADLESS_DIR"/* ]] &&
 change() { jq "$1" "$config" >"$config.next" && mv "$config.next" "$config"; }
 
 check_output "off by default" 0 offers '{"query":"a draft"}'
+mkdir -p "$XDG_CONFIG_HOME/flight-kit"
+echo 'https://quick.example.test' >"$XDG_CONFIG_HOME/flight-kit/logbook.url"
+cat >"$HEADLESS_DIR/fakebin/curl" <<'SH'
+#!/bin/bash
+[[ $* != *example.test* ]] || exit 1
+cat >"$HEADLESS_DIR/probe"
+cat "$HEADLESS_DIR/manifest"
+SH
+chmod +x "$HEADLESS_DIR/fakebin/curl"
 open_launcher
 key ctrl+comma
 type_text logbook
 check "the address is in Settings" .selected.title "Logbook Address"
 key Return
-check "Enter asks for the address" .view setting-text
+check "Flight Kit's address is suggested" .query https://quick.example.test
+key Escape
+check "declining the suggestion leaves sharing off" .selected.typeLabel Off
+rm "$XDG_CONFIG_HOME/flight-kit/logbook.url"
+key Return
+check "no suggestion is kept" '[.view,.query] | join("|")' 'setting-text|'
 type_text "http://notes.example.test"
 key Return
 check "an insecure remote address is rejected" .toast.style failure
 key ctrl+u
-type_text "https://notes.example.test/"
+type_text "https://notes.example.test/log"
 key Return
 check "a secure server enables drafts" '[.view, .selected.typeLabel] | join(" ")' "settings On"
+[[ ! -e $HEADLESS_DIR/probe ]] || bad "a connection was checked without asking"
+echo '{}' >"$HEADLESS_DIR/manifest"
+key ctrl+k Down Return
+check "another site does not pass the check" .toast.title "Could not verify Logbook at this address"
+echo '{"short_name":"Logbook","share_target":{"action":"/share","method":"POST"}}' >"$HEADLESS_DIR/manifest"
+key ctrl+k Down Return
+check "a Logbook share target passes" .toast.title "Logbook is reachable"
+check_output "the probe requests only the manifest" 'url = "https://notes.example.test/manifest.webmanifest"' cat "$HEADLESS_DIR/probe"
 key shift+Escape
 check "return to All" .view root
 check_output "nothing to share on opening" 0 offers '{"query":" "}'
@@ -88,6 +110,18 @@ type_text zzzanotherdraft
 key Down Down Down ctrl+k
 check "retrying cannot carry a draft across servers" '.panel.actions | join("|")' "Add to Logbook"
 close_launcher
+
+printf %s "$draft" | set_clipboard
+open_view builtin:clipboard-history
+check "the copied text appears" '.selected.title | contains("Café")' true
+key ctrl+k
+type_text logbook
+check "the clipboard offers a draft" '.panel.actions[0]' "Add to Logbook"
+key Return
+check_output "the clipboard uses the private handoff" 600 page_mode
+sed 's/notes.example.test/other.example.test/' "$page" | cmp -s - "$(page_path)" || bad "the clipboard draft changed"
+check_output "the clipboard is unchanged" "$draft" get_clipboard
+forget_calls
 
 change '.webSearches = []'
 echo '{"commands":{"builtin:search-files":{"enabled":false}}}' >"$HEADLESS_DIR/home/.local/share/hatchway/db/settings.json"

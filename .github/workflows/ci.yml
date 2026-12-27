@@ -22,11 +22,21 @@ jobs:
         with:
           node-version: 24
 
+      - name: Get the page tested by Logbook
+        uses: actions/checkout@v4
+        with:
+          repository: starbayhq/logbook
+          path: tests/logbook
+          sparse-checkout: web/e2e/hatchway.html
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       # Glob, not a directory: Node 24 doesn't expand `node --test tests/`.
       # The live Omarchy menu test skips itself when Omarchy isn't installed.
       - name: Unit tests and release checks
         env:
           HATCHWAY_RELEASE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          LOGBOOK_FIXTURE: tests/logbook/web/e2e/hatchway.html
         run: node --test tests/*.test.js
 
       - name: Shell syntax

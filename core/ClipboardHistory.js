@@ -244,7 +244,7 @@ function linkOf(entry) {
 
 // Keys follow the rest of Hatchway: Ctrl+Shift+P pins, Ctrl+D / Ctrl+Shift+D
 // delete, as in Calculator History.
-function actionsFor(entry, appName) {
+function actionsFor(entry, appName, draftId) {
   const pinned = isPinned(entry), isFile = entry.categories.includes("file")
   const list = [
     { id: "paste", title: "Paste to " + (appName || "Active App"), shortcut: "↵", section: "primary", icon: "paste" },
@@ -252,12 +252,16 @@ function actionsFor(entry, appName) {
   ]
   if (isFile || linkOf(entry)) list.push({ id: "open-link", title: isFile ? "Open File" : "Open in Browser", shortcut: "Ctrl O", section: "primary", icon: "open" })
   if (!isFile && !entry.path) list.push({ id: "save-snippet", title: "Save as Snippet", shortcut: "Ctrl S", section: "save", icon: "snippet" })
+  if (draftId && canShare(entry)) list.push({ id: draftId, title: "Add to Logbook", section: "save", icon: "edit" })
   return list.concat([
     { id: pinned ? "unpin" : "pin", title: pinned ? "Unpin Entry" : "Pin Entry", shortcut: "Ctrl Shift P", section: "pin", icon: pinned ? "unpin" : "pin" },
     { id: "delete-entry", title: "Delete Entry", shortcut: "Ctrl D", section: "delete", icon: "remove", destructive: true },
     { id: "delete-all-entries", title: "Delete All Entries", shortcut: "Ctrl Shift D", section: "delete", icon: "removeAll", destructive: true }
   ])
 }
+
+// File-backed entries have only a preview here. Never send a partial copy.
+function canShare(entry) { return entry.type === "text" && !entry.path && !entry.categories.includes("file") }
 
 function setPinned(entries, id, pin) {
   const last = Math.max(-1, ...entries.filter(isPinned).map((e) => e.pinned))
@@ -271,5 +275,5 @@ function isDisabledSource(source, disabled) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { MAX_ENTRIES, FILTERS, filePaths, colorHex, categorize, add, setDeleted, nextDeletion, prune, orphanedPaths, sections, detail, actionsFor, setPinned, isDisabledSource }
+  module.exports = { MAX_ENTRIES, FILTERS, filePaths, colorHex, categorize, add, setDeleted, nextDeletion, prune, orphanedPaths, sections, detail, actionsFor, canShare, setPinned, isDisabledSource }
 }

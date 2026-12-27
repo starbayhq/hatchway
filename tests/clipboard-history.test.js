@@ -14,6 +14,18 @@ test("tells links, colors and files from text", () => {
   assert.deepEqual(["#1e1e2ecc", "rgba(1, 2, 3, 50%)"].map(C.colorHex), ["#cc1e1e2e", "#80010203"], "Qt wants the alpha first")
 })
 
+test("only complete text and links offer a draft, with Paste still first", () => {
+  const actions = (copy, id) => C.actionsFor(C.add([], copy, now)[0], "App", id).map(a => a.id)
+  for (const copy of [text("a note"), text("https://example.org")]) {
+    const list = actions(copy, "draft")
+    assert.equal(list[0], "paste")
+    assert.ok(list.includes("draft"))
+    assert.deepEqual(list.filter(id => id !== "draft"), actions(copy))
+  }
+  for (const copy of [text("file:///tmp/example"), { ...text("preview"), path: "/long" }, { type: "image", path: "/image" }])
+    assert.ok(!actions(copy, "draft").includes("draft"))
+})
+
 test("a second copy counts and moves up; what the launcher copies itself doesn't count", () => {
   let list = C.add([], text("a"), now - 2000)
   list = C.add(list, text("b"), now - 1000)
