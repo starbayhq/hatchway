@@ -23,14 +23,17 @@ Rectangle {
     return panel.actions.filter(function(a) { return !f || a.title.toLowerCase().indexOf(f) >= 0 })
   }
 
-  readonly property int rowHeight: Look.px(34)
+  function rowHeight(a) { return Look.px(a.subtitle ? 52 : 34) }
   readonly property int sectionGap: Look.px(9)
   // Added up here: ListView only estimates contentHeight for rows it hasn't built.
   readonly property int rowsHeight: {
     var rows = panel.visibleActions
     if (rows.length === 0) return Look.px(56)
-    var height = rows.length * panel.rowHeight
-    for (var i = 1; i < rows.length; i++) if (rows[i - 1].section !== rows[i].section) height += panel.sectionGap
+    var height = 0
+    for (var i = 0; i < rows.length; i++) {
+      height += panel.rowHeight(rows[i])
+      if (i && rows[i - 1].section !== rows[i].section) height += panel.sectionGap
+    }
     return height
   }
 
@@ -98,7 +101,7 @@ Rectangle {
       readonly property bool selected: index === panel.selectedIndex
       readonly property color ink: selected && !modelData.destructive ? Look.selectedForeground : Look.foreground
       width: ListView.view.width
-      height: panel.rowHeight + (newSection ? panel.sectionGap : 0)
+      height: panel.rowHeight(modelData) + (newSection ? panel.sectionGap : 0)
 
       Rectangle {
         visible: action.newSection
@@ -111,7 +114,7 @@ Rectangle {
       Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width
-        height: panel.rowHeight
+        height: panel.rowHeight(modelData)
         radius: Style.cornerRadius
         color: !action.selected ? "transparent"
           : modelData.destructive ? Util.alpha(Commons.Color.urgent, 0.16) : Look.selectedBackground
@@ -141,12 +144,22 @@ Rectangle {
           anchors.right: keys.left
           anchors.rightMargin: Look.px(8)
           anchors.verticalCenter: parent.verticalCenter
+          anchors.verticalCenterOffset: modelData.subtitle ? -Look.px(8) : 0
           size: Style.font.body
           text: modelData.title
           // Softened toward the text color: some themes' red alone is too
           // close to the background to read.
           color: modelData.destructive ? Qt.tint(Look.foreground, Util.alpha(Commons.Color.urgent, 0.6)) : action.ink
           elide: Text.ElideRight
+
+          Label {
+            anchors.top: parent.bottom
+            width: parent.width
+            text: modelData.subtitle || ""
+            color: action.ink
+            opacity: 0.75
+            elide: Text.ElideMiddle
+          }
         }
 
         KeyHint {

@@ -184,6 +184,20 @@ ShellRoot {
     if (!harness.launcher) return { loaded: false }
     switch (request.op) {
       case "state": return harness.state()
+      case "performAndReopen": {
+        // Reopen in the same turn, before the compositor can move focus.
+        var w = harness.window()
+        w.session.performNth(0)
+        var queued = !harness.launcher.opened && w.backend.afterHiding.length === 1
+        harness.launcher.show()
+        return queued && harness.launcher.opened && !w.backend.afterHiding.length
+      }
+      case "expireLogbookDraft": {
+        var timer = harness.findAll(harness.window().backend.notebook, o => o.interval === 60000 && o.running, true)[0]
+        timer.stop()
+        timer.triggered()
+        return !harness.window().backend.notebook.lastDraft
+      }
       case "scriptsIdle": {
         // Check for retained clipboard data without sending it to the client.
         var runners = harness.findAll(harness.window().backend, o => typeof o.queue === "function" && typeof o.cancel === "function", false)

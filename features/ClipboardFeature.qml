@@ -43,7 +43,10 @@ Feature {
     return entry
   }
 
-  function actions(id) { return ClipboardHistory.actionsFor(history.entryFor(id), history.host.activeApp()?.name, history.host.notebook.rowId) }
+  function actions(id) {
+    var notebook = history.host.notebook
+    return ClipboardHistory.actionsFor(history.entryFor(id), history.host.activeApp()?.name, notebook.rowId, notebook.origin)
+  }
   function detail(id) { return ClipboardHistory.detail(history.entryFor(id)) }
   function about(id) { return history.detail(id).info }
   function confirmation(action) {

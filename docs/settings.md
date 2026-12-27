@@ -53,7 +53,8 @@ Use `hatchway call <method> [json]` for a backend method. `hatchway help` lists 
   off in Settings to stop these requests.
 - **Logbook Address** can suggest a server from Quick Log’s shortcut or Flight Kit’s private address file when
   you open the empty setting. Only `↵` saves it. **Check Logbook Connection** requests the server’s public
-  `/manifest.webmanifest` once, without sending a draft or sign-in details.
+  `/manifest.webmanifest` once, without sending a draft or sign-in details. **Open Logbook** opens the saved
+  server’s `/log` page in your default browser without sending a draft.
 - **Add to Logbook** sends text only when you choose it. Your default browser posts the draft to your Logbook
   address through a private page that Hatchway deletes after a minute. The text stays out of the URL and Hatchway’s
   search history. Hatchway keeps one draft in memory for a minute so you can retry. Changing the address clears it.

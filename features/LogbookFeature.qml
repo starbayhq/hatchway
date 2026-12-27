@@ -46,9 +46,10 @@ Feature {
         if (id !== logbook.rowId) return
         var app
         try { app = JSON.parse(output) } catch (e) {}
-        if (!code && app?.short_name === "Logbook" && app.share_target?.action === "/share" && app.share_target.method === "POST")
-          logbook.host.toast("success", "Logbook is reachable")
-        else logbook.host.toast("failure", "Could not verify Logbook at this address")
+        if (code || app?.short_name !== "Logbook" || app.share_target?.action !== "/share" || app.share_target.method !== "POST")
+          logbook.host.toast("failure", "Could not verify Logbook at this address")
+        else if (app.x_logbook_drafts === true) logbook.host.toast("success", "Logbook supports drafts")
+        else logbook.host.toast("success", "Logbook is reachable. Draft support unconfirmed")
       }
     })
     return {}
@@ -65,8 +66,13 @@ Feature {
   Timer { id: forget; interval: 60000; onTriggered: logbook.lastDraft = "" }
 
   function actions(id) {
-    var list = [{ id: "open", title: "Add to Logbook", shortcut: "↵", section: "primary", icon: "edit" }]
-    if (logbook.lastDraft) list.push({ id: "retry", title: "Reopen Last Draft", section: "primary", icon: "open" })
+    var setup = id === "setting:logbookUrl"
+    if (!logbook.rowId) return []
+    var list = setup ? [
+      { id: logbook.rowId, title: "Check Logbook Connection", section: "primary", icon: "check" },
+      { id: logbook.rowId + "/visit", title: "Open Logbook", section: "primary", icon: "open" }
+    ] : [{ id: "open", title: "Add to Logbook", shortcut: "↵", section: "primary", icon: "edit" }]
+    if (logbook.lastDraft) list.push({ id: setup ? logbook.rowId + "/retry" : "retry", title: "Reopen Last Draft", section: "primary", icon: "open" })
     return list
   }
   function about(id) { return [{ label: "Logbook", value: logbook.origin }] }
@@ -74,13 +80,17 @@ Feature {
   function perform(action, id, request) {
     if (!logbook.origin || id !== logbook.rowId) throw new Error("Check the Logbook address in Settings")
     if (action === "check") return logbook.check(id)
-    if (action !== "open" && action !== "retry") throw new Error("Unknown Logbook action")
+    if (action !== "open" && action !== "retry" && action !== "visit") throw new Error("Unknown Logbook action")
     if (action === "retry" && !logbook.lastDraft) throw new Error("The last draft has expired")
     if (logbook.host.browser.busy) throw new Error("The browser is still opening. Try again in a moment.")
-    var text = action === "retry" ? logbook.lastDraft : request.rawQuery
-    var page = Web.logbookPage(logbook.origin, text)
-    logbook.lastDraft = text
-    forget.restart()
+    var page
+    if (action === "visit") page = Web.redirectPage(logbook.origin + "/log")
+    else {
+      var text = action === "retry" ? logbook.lastDraft : request.rawQuery
+      page = Web.logbookPage(logbook.origin, text)
+      logbook.lastDraft = text
+      forget.restart()
+    }
     logbook.host.whenHidden(function() {
       if (id === logbook.rowId) logbook.host.browser.openPage(page)
     })

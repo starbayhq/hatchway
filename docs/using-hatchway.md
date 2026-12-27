@@ -104,20 +104,22 @@ Changes to the folders and exclusions take effect when you return from Settings.
 
 ## Add to Logbook
 
-Sign in to [Logbook](https://github.com/starbayhq/logbook) in your default browser. Press `Ctrl+,` in Hatchway
-and open **Logbook Address**. Check the suggested Quick Log address or paste your own, such as
+Press `Ctrl+,` in Hatchway and open **Logbook Address**. Check the suggested Quick Log address or paste your own, such as
 `https://notes.example.com/log` or `http://127.0.0.1:1248`. Press `↵` to save the server address, or `Esc` to cancel.
-Clear the setting to turn it off. On the saved setting, `Ctrl+K` → **Check Logbook Connection** tests whether
-the server offers sharing. It can’t tell whether your browser is signed in.
+Clear the setting to turn it off.
+
+On the saved setting, press `Ctrl+K` → **Open Logbook** to sign in to [Logbook](https://github.com/starbayhq/logbook)
+in your default browser. **Check Logbook Connection** checks whether the server advertises draft support.
+Older servers may support drafts without saying so. The check can’t tell whether you’re signed in.
 
 - In **All**, type something and choose **Add to Logbook** under **Use “…” with…**.
-- In **Clipboard History**, select text or a link and press `Ctrl+K` → **Add to Logbook**. This leaves the
-  clipboard alone. Images, file lists and copies over 8 KiB are left out because the history keeps only a preview in memory.
+- In **Clipboard History**, select text or a link and press `Ctrl+K`. Check the server shown under **Add to Logbook**
+  before choosing it. The clipboard stays untouched. Images, file lists and copies over 8 KiB are left out.
 
 Press **Save** or start editing the new draft to keep it. An open Quick Log stays as you left it.
 
-If the browser wasn’t ready, open Logbook there first. Within a minute, type anything in **All**, select
-**Add to Logbook** and press `Ctrl+K` → **Reopen Last Draft**.
+If the browser wasn’t ready, open Logbook there first. Within a minute, select **Logbook Address** in Settings
+or **Add to Logbook** in All and press `Ctrl+K` → **Reopen Last Draft**.
 
 ## Clipboard history
 

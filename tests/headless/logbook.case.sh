@@ -9,6 +9,7 @@ offers() { call rootSearch.search "$1" | jq '[.data[].rows[] | select(.title == 
 page_path() { calls omarchy-launch-browser | tail -1 | jq -r '.args[-1] | sub("^file://"; "")'; }
 page_mode() { local page; page=$(page_path); [[ $page == "$HEADLESS_DIR"/* ]] && stat -c %a "$page"; }
 change() { jq "$1" "$config" >"$config.next" && mv "$config.next" "$config"; }
+settings_panel() { open_view builtin:settings; type_text logbook; key ctrl+k; }
 
 check_output "off by default" 0 offers '{"query":"a draft"}'
 mkdir -p "$XDG_CONFIG_HOME/flight-kit"
@@ -39,12 +40,15 @@ type_text "https://notes.example.test/log"
 key Return
 check "a secure server enables drafts" '[.view, .selected.typeLabel] | join(" ")' "settings On"
 [[ ! -e $HEADLESS_DIR/probe ]] || bad "a connection was checked without asking"
-echo '{}' >"$HEADLESS_DIR/manifest"
+echo '{"x_logbook_drafts":true}' >"$HEADLESS_DIR/manifest"
 key ctrl+k Down Return
 check "another site does not pass the check" .toast.title "Could not verify Logbook at this address"
 echo '{"short_name":"Logbook","share_target":{"action":"/share","method":"POST"}}' >"$HEADLESS_DIR/manifest"
 key ctrl+k Down Return
-check "a Logbook share target passes" .toast.title "Logbook is reachable"
+check "older servers can share without advertising drafts" .toast.title "Logbook is reachable. Draft support unconfirmed"
+echo '{"short_name":"Logbook","share_target":{"action":"/share","method":"POST"},"x_logbook_drafts":true}' >"$HEADLESS_DIR/manifest"
+key ctrl+k Down Return
+check "the server advertises draft support" .toast.title "Logbook supports drafts"
 check_output "the probe requests only the manifest" 'url = "https://notes.example.test/manifest.webmanifest"' cat "$HEADLESS_DIR/probe"
 key shift+Escape
 check "return to All" .view root
@@ -117,6 +121,8 @@ check "the copied text appears" '.selected.title | contains("Café")' true
 key ctrl+k
 type_text logbook
 check "the clipboard offers a draft" '.panel.actions[0]' "Add to Logbook"
+clipboard_server() { window_get actions | jq -r '.actions[] | select(.title == "Add to Logbook") | .subtitle'; }
+check_output "the action shows where the copy will go" https://other.example.test clipboard_server
 key Return
 check_output "the clipboard uses the private handoff" 600 page_mode
 sed 's/notes.example.test/other.example.test/' "$page" | cmp -s - "$(page_path)" || bad "the clipboard draft changed"
@@ -136,6 +142,22 @@ key Down
 check "Down still selects it" .selected.title "Add to Logbook"
 type_text x
 check "editing the text requires a new choice" .selected null
+key Down
+[[ $(request '{"op":"performAndReopen"}') == true ]] && pass "rapid reopen cancels the pending handoff" || bad "handoff not cancelled"
+check "the reopened launcher is ready" '.opened and .hasKeyboard and .contentRevealed' true
+close_launcher
+check_output "no delayed draft was sent" "" calls omarchy-launch-browser
+settings_panel
+type_text reopen
+check "the interrupted draft is available in Settings" .panel.actions[0] "Reopen Last Draft"
+[[ $(request '{"op":"expireLogbookDraft"}') == true ]] || bad "draft timer did not clear the text"
+retry_available() { call rootSearch.getActions '{"id":"setting:logbookUrl"}' | jq 'any(.data[]; .title == "Reopen Last Draft")'; }
+check_output "retry disappears after a minute" false retry_available
+key Return
+check "even a held retry expires" .toast.title "The last draft has expired"
+check_output "no expired draft was sent" "" calls omarchy-launch-browser
+key shift+Escape
+type_text zzzfailedwrite
 
 # Simulate a full disk after the first few bytes of the page.
 cat >"$HEADLESS_DIR/fakebin/cat" <<'SH'
@@ -153,9 +175,21 @@ key Down Return
 removed() { [[ -s $HEADLESS_DIR/partial && ! -f $(<"$HEADLESS_DIR/partial") ]]; }
 check_output "a failed write leaves no partial page" "" removed
 check_output "a partial draft never opens" "" calls omarchy-launch-browser
-open_launcher
-key ctrl+comma
-type_text logbook
+rm "$HEADLESS_DIR/fakebin/cat"
+settings_panel
+type_text "open logbook"
+key Return
+check_output "Open Logbook uses a private page" 600 page_mode
+grep -Fq 'url=https://other.example.test/log"' "$(page_path)" && ! grep -Eq 'form|zzzfailedwrite' "$(page_path)" &&
+  pass "opening the notebook sends no draft" || bad "wrong notebook page"
+forget_calls
+settings_panel
+type_text reopen
+key Return
+check_output "Settings can retry a failed write" 600 page_mode
+grep -Fq 'name="text" value="zzzfailedwrite"' "$(page_path)" || bad "wrong recovered draft"
+settings_panel
+key Escape
 key ctrl+shift+r
 check "reset disables sharing" .selected.typeLabel Off
 check_output "the option disappears immediately" 0 offers '{"query":"a draft"}'

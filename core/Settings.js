@@ -112,11 +112,11 @@ function optionSections(setting, value, nameOf, offers) {
 
 // --------------------------------------------------------------- actions
 
-function actionsFor(setting, value, standard, logbookId) {
+function actionsFor(setting, value, standard, extra) {
   const open = setting.type !== "toggle" ? { title: "Change " + setting.title, icon: "edit" }
     : value ? { title: "Turn Off", icon: "disable" } : { title: "Turn On", icon: "enable" }
   const list = [Object.assign({ id: "open", shortcut: "↵", section: "primary" }, open)]
-  if (setting.key === "logbookUrl" && logbookId) list.push({ id: logbookId, title: "Check Logbook Connection", section: "primary", icon: "check" })
+  if (extra) list.push(...extra)
   if (JSON.stringify(value) !== JSON.stringify(standard)) list.push({ id: "reset", title: "Reset to " + (Array.isArray(standard) ? "Default" : "“" + valueTitle(setting, standard) + "”"), shortcut: "Ctrl Shift R", section: "primary", icon: "reset" })
   if (!setting.general) list.push({ id: "open-config", title: "Open Config File", shortcut: "Ctrl O", section: "file", icon: "open" })
   return list
