@@ -109,6 +109,7 @@ Feature {
         return { toast: { style: "success", title: "History cleared" } }
     }
     var entry = calculator.entryFor(id, request)
+    if (action === "edit-calculation" && id !== Rows.RESULT_ID) return { rootQuery: entry.query }
     if (["open", "copy-answer", "paste-answer", "copy-question-answer"].indexOf(action) < 0) throw new Error("Unknown action " + action)
     if (!entry.id) {
       const now = Date.now()

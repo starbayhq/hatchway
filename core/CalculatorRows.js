@@ -41,6 +41,7 @@ function actionsFor(saved) {
   ]
   if (!saved) return list.concat([{ id: "open-history", title: "Open Calculator History", shortcut: "", section: "configure", icon: "history" }])
   return list.concat([
+    { id: "edit-calculation", title: "Edit Calculation", section: "edit", icon: "edit" },
     { id: "delete-entry", title: "Delete Entry", shortcut: "Ctrl D", section: "delete", icon: "remove", destructive: true },
     { id: "delete-all-entries", title: "Delete All Entries", shortcut: "Ctrl Shift D", section: "delete", icon: "removeAll", destructive: true }
   ])

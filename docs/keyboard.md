@@ -11,7 +11,7 @@
 | `PageUp` `PageDown` | Move eight results |
 | `↑` in an empty search | Earlier searches |
 | `Tab`, `Shift+Tab` | Into the next or previous field; in Search Files, `Tab` goes into a folder |
-| `Ctrl+P` | Filter: All, Applications or Commands, or a type in Clipboard History |
+| `Ctrl+P` | Choose All, Applications or Commands. In Clipboard History, choose a type or Pinned Entries. |
 | `Ctrl+Shift+F` | Add to or remove from favorites |
 | `Ctrl+Alt+↑` `Ctrl+Alt+↓` | Move a favorite |
 | `Alt+Shift+D` | Disable a command or app |
@@ -46,7 +46,7 @@ deletes back to a space, `Ctrl+U` clears it, and `Super+A`, `C`, `X` and `V` wor
 | Window | `↵` go to it, `Ctrl+↵` bring it here, `Ctrl+Shift+↵` full screen, `Ctrl+D` close, `Ctrl+Shift+D` close all of that app’s |
 | File | `↵` open, `Ctrl+↵` show in the file manager, `Ctrl+Shift+T` terminal there, `Ctrl+Shift+C` copy the path, `Ctrl+Alt+C` copy the file, `Ctrl+D` move to the trash |
 | Quicklink | `↵` open, `Ctrl+D` delete |
-| Copied item | `↵` paste, `Ctrl+↵` copy, `Ctrl+O` open the link or file, `Ctrl+Shift+P` pin, `Ctrl+D` delete, `Ctrl+Shift+D` delete all but pinned |
+| Copied item | `↵` paste, `Ctrl+↵` copy, `Ctrl+O` open the link or file, `Ctrl+Shift+C` copy file paths, `Ctrl+Shift+P` pin, `Ctrl+D` delete, `Ctrl+Shift+D` delete all but pinned |
 | Emoji | `↵` paste, `Ctrl+↵` copy, `Ctrl+Shift+C` copy the name, `Ctrl+Shift+P` pin, `Ctrl+D` remove from recent, `Ctrl+Shift+D` clear recent |
 | Calculator History entry | `Ctrl+D` delete, `Ctrl+Shift+D` delete all |
 

@@ -58,6 +58,8 @@ When the clocks change, a calendar day still counts as one day. Ask for hours to
 In `days between 2028-12-25 and 5 jan`, the second date means the next January 5 after the first date.
 
 What you copy or paste from here is kept in **Calculator History** for 90 days.
+To reuse a calculation, select it there and press `Ctrl+K` → **Edit Calculation**. The original expression
+returns to the main search. Your clipboard and the saved calculation stay as they were.
 
 ## Switch windows
 
@@ -104,6 +106,8 @@ any waiting keystrokes. Reopen **Search Files** to retry, or type a path to brow
   `mailto:me@example.com`. Put `{query}` or any other word in braces in a web address, such as
   `https://docs.rs/releases/search?query={crate}` or `localhost:3030?find={query}`, and Hatchway asks for it when you open the link.
   The three of these you use most also take what you typed, below the results.
+  To reuse a link, select it and press `Ctrl+K` → **Duplicate Quicklink**. Give the copy a new name.
+  It keeps the address and placeholders, and you can edit it independently.
 
 `Tab` moves from the search into the fields a command or quicklink asks for.
 
@@ -136,7 +140,13 @@ still paste the copy yourself.
 
 Hatchway records the text, links, colors, files and pictures you copy, and the app they came from, **from the moment
 it is installed**. It keeps the last 1000 for a week, and pinned ones until you delete them. A deleted one leaves the
-disk a minute later, so that Undo can bring it back. `Ctrl+P` shows one type only.
+disk a minute later, so that Undo can bring it back. Press `Ctrl+P` to filter by type or choose **Pinned Entries**.
+
+On a file or a list of files, `Ctrl+Shift+C` copies the paths as text, one per line. `Ctrl+↵` copies the files.
+
+When Hatchway knows which app made a copy, `Ctrl+K` → **Exclude App from Clipboard History** adds it to
+**Private Apps**. Future copies from that app stay out of history. Earlier entries stay put.
+Press `Ctrl+T` and choose **Undo** to start recording from that app again.
 
 If you unpin or restore a copy that would immediately expire, its retention period starts again. Its last copied
 time stays the same. **Delete All Entries** keeps pins and anything you copy while the question is open.

@@ -111,7 +111,18 @@ check_output "as it was" "Rust Docs https://docs.rs/{crate}" quicklinks
 close_launcher
 restart_launcher
 check_output "it survives a restart" "Rust Docs https://docs.rs/{crate}" quicklinks
+forget_calls
 open_launcher
+type_text "rust docs"
+key ctrl+k
+type_text "duplicate"
+key Return
+check "duplicating asks only for a name" '[.view,.query] | join("|")' 'quicklink|'
+type_text "Rust Copy"
+key Return
+check_output "both quicklinks keep the placeholder" "Rust Docs https://docs.rs/{crate}, Rust Copy https://docs.rs/{crate}" quicklinks
+check_output "duplication leaves the browser closed" "" calls omarchy-launch-browser
+key ctrl+u
 type_text "create quick"
 settle
 key Tab

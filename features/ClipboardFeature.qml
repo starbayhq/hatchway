@@ -27,14 +27,14 @@ Feature {
       title: history.config.clipboardHistory ? "No Clipboard Entries" : "Clipboard History Is Off",
       message: history.config.clipboardHistory ? "Copy something to see it here. Ctrl+, opens Settings." : "Press Ctrl+, and turn on Record Copies in Settings.",
       noMatchTitle: "No Matching Entries", noMatchMessage: "Nothing in your clipboard history matches your search.",
-      showAll: "Show All Types", filterMessage: "Nothing of this type is in your clipboard history.", filterNoMatchMessage: "What you’re looking for may be another type."
+      showAll: "Show All Types", filterMessage: "No entries match this filter.", filterNoMatchMessage: "Try searching all types."
     }
   })
 
   readonly property var entries: store.loaded ? store.doc.entries : []
   // Forget the search on close or as soon as the history changes.
   readonly property var searchCache: history.host.launcherOpen ? ({ entries: history.entries, titles: [] }) : null
-  function opened() { history.prune() }
+  function opened() { pathReader.cancel(); history.prune() }
   function sections(request) {
     return ClipboardHistory.sections(history.entries, request.query, request.filter, Date.now(), RootSearch.relativeTime, history.searchCache)
   }
@@ -45,9 +45,15 @@ Feature {
     return entry
   }
 
+  function excludableApp(entry) {
+    var app = entry.source?.appId
+    return typeof app === "string" && app.trim() && !ClipboardHistory.isDisabledSource(entry.source, history.config.clipboardDisabledApplications) ? app : ""
+  }
   function actions(id) {
-    var notebook = history.host.notebook
-    return ClipboardHistory.actionsFor(history.entryFor(id), history.host.activeApp()?.name, notebook.rowId, notebook.origin, Web)
+    var notebook = history.host.notebook, entry = history.entryFor(id), app = history.excludableApp(entry)
+    var list = ClipboardHistory.actionsFor(entry, history.host.activeApp()?.name, notebook.rowId, notebook.origin, Web)
+    if (app) list.push({ id: "exclude-app:" + app, title: "Exclude App from Clipboard History", subtitle: entry.source.name || app, section: "configure", icon: "disable" })
+    return list
   }
   function detail(id) { return ClipboardHistory.detail(history.entryFor(id)) }
   function about(id) { return history.detail(id).info }
@@ -70,11 +76,25 @@ Feature {
     var e = history.entryFor(id)
     if (action.startsWith("logbook:") && ClipboardHistory.canShare(e))
       return history.host.notebook.perform("open", action, { rawQuery: e.text })
+    if (action.startsWith("exclude-app:")) {
+      // Another app may have copied the same text while the panel was open.
+      var app = history.excludableApp(e), key = "clipboardDisabledApplications"
+      if (!app || action !== "exclude-app:" + app) throw new Error("The source app changed or is already private")
+      history.host.saveConfig(key, history.config[key].concat([app]))
+      return { toast: { style: "success", title: (e.source.name || app) + " added to Private Apps", actions: [
+        { id: "undo", title: "Undo", done: "Removed from Private Apps", run: () => history.host.saveConfig(key, history.config[key].filter((id) => id !== app)) }
+      ] } }
+    }
     switch (action) {
       case "open":
       case "paste":
       case "copy":
         history.write(e, action !== "copy")
+        return { close: true }
+      case "copy-path":
+        if (!e.categories.includes("file")) throw new Error("Select a file first")
+        if (e.path) pathReader.queue({ script: 'exec cat -- "$1"', parameters: [e.path], timeout: 2, done: history.copyPaths })
+        else history.copyPaths(e.text, 0)
         return { close: true }
       case "open-link":
         history.host.openTarget(ClipboardHistory.filePaths(e.text)[0] || ClipboardHistory.linkOf(e))
@@ -142,6 +162,14 @@ Feature {
   }
 
   // ---------------------------------------------------- copying and pasting
+
+  // A long file list has only its first few paths in the preview.
+  Script { id: pathReader }
+  function copyPaths(text, code) {
+    var paths = code ? [] : ClipboardHistory.filePaths(text)
+    if (!paths.length) history.host.toast("failure", "Could not read file paths")
+    else history.host.clipboard.copy(paths.join("\n"))
+  }
 
   // Our own write from the history comes back through the watcher; it moves
   // the entry up without counting as a new copy.

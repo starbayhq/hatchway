@@ -526,6 +526,7 @@ Item {
     if (outcome.confirm) { session.alert = { spec: outcome.confirm, payload: payload }; return }
     if (outcome.push) { session.push(outcome.push); return }
     if (outcome.pop) { session.pop(); return }
+    if (outcome.rootQuery) { session.resetRoot(); session.queryField.insertText(outcome.rootQuery); return }
     if (outcome.close) {
       if (outcome.hud) session.hud(outcome.hud)
       session.dismissRequested()

@@ -20,7 +20,8 @@ var FILTERS = [
   { id: "image", title: "Images" },
   { id: "file", title: "Files" },
   { id: "link", title: "Links" },
-  { id: "color", title: "Colors" }
+  { id: "color", title: "Colors" },
+  { id: "pinned", title: "Pinned Entries" }
 ]
 
 // What clipboardHistoryDuration means, in days.
@@ -154,7 +155,7 @@ function title(entry) {
 // `needle` is a RegExp, or null for no search. Lowering the case of every text
 // would take several times as long.
 function matches(entry, needle, filter, tail) {
-  if (filter !== "all" && !entry.categories.includes(filter)) return false
+  if (filter === "pinned" ? !isPinned(entry) : filter !== "all" && !entry.categories.includes(filter)) return false
   if (!needle) return true
   // Even a full-length slice makes a copy in QML.
   let text = entry.type === "image" ? "image" : entry.text
@@ -251,6 +252,7 @@ function actionsFor(entry, appName, draftId, origin, web) {
     { id: "copy", title: "Copy to Clipboard", shortcut: "Ctrl ↵", section: "primary", icon: "copy" }
   ]
   if (isFile || linkOf(entry)) list.push({ id: "open-link", title: isFile ? "Open File" : "Open in Browser", shortcut: "Ctrl O", section: "primary", icon: "open" })
+  if (isFile) list.push({ id: "copy-path", title: entry.path || entry.text.trim().includes("\n") ? "Copy File Paths" : "Copy File Path", shortcut: "Ctrl Shift C", section: "primary", icon: "copy" })
   if (!isFile && !entry.path) list.push({ id: "save-snippet", title: "Save as Snippet", shortcut: "Ctrl S", section: "save", icon: "snippet" })
   if (web && canShare(entry) && web.parseAddress(entry.text)?.sure) list.push(web.SAVE_QUICKLINK)
   if (draftId && canShare(entry)) list.push({ id: draftId, title: "Add to Logbook", subtitle: origin, section: "save", icon: "edit" })

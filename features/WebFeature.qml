@@ -34,6 +34,7 @@ Feature {
       { id: "copy-link", title: "Copy Link", shortcut: "Ctrl Shift C", section: "copy", icon: "copy" },
       { id: "edit-name", title: "Rename Quicklink", shortcut: "", section: "edit", icon: "edit" },
       { id: "edit-link", title: "Edit Link", shortcut: "", section: "edit", icon: "edit" },
+      { id: "duplicate", title: "Duplicate Quicklink", section: "edit", icon: "link" },
       { id: "delete-entry", title: "Delete Quicklink", shortcut: "Ctrl D", section: "edit", icon: "remove", destructive: true }
     ])
   }
@@ -54,6 +55,7 @@ Feature {
         return { close: true }
       case "edit-name": return { push: { kind: "quicklink", field: "title", quicklink: id, title: "Rename " + candidate.title, value: candidate.title } }
       case "edit-link": return { push: { kind: "quicklink", field: "link", quicklink: id, title: "Link for " + candidate.title, value: candidate.url } }
+      case "duplicate": return { push: { kind: "quicklink", field: "title", title: "Duplicate " + candidate.title, link: candidate.url } }
       case "delete-entry":
         var gone = web.quicklinks.find((q) => q.id === id)
         store.update(function(doc) { doc.quicklinks = doc.quicklinks.filter((q) => q.id !== id) })

@@ -40,6 +40,14 @@ type_text "m"
 check "typing on finds a copy that arrived during search" "$titles" anomaly
 key ctrl+u
 check "clearing search restores the full list" "$titles" 'pinned|anomaly|another|new'
+key ctrl+p
+type_text pinned
+key Return
+check "the pinned filter keeps only pins" "$titles" pinned
+type_text ano
+check "search stays within pins" "$titles" ""
+key Return
+check "Show All Types keeps the query" "$titles" 'anomaly|another'
 close_launcher
 
 echo "deleted copies expire while hidden"
@@ -77,6 +85,10 @@ check "the list has both files" .selected.title "2 Files"
 key ctrl+Return
 same_files() { wl-paste --type text/uri-list --no-newline 2>/dev/null | cmp -s - "$HEADLESS_DIR/uris"; }
 check_output "the file list keeps its exact line endings" "" same_files
+open_view builtin:clipboard-history
+type_text "a%20b"
+key ctrl+shift+c
+check_output "Copy File Paths gives decoded text in order" $'/tmp/a b.txt\n/tmp/c.txt' get_clipboard
 
 echo "pasting a long entry"
 seq 1 3000 | set_clipboard
@@ -92,5 +104,37 @@ open_view builtin:clipboard-history
 rm "$file"
 key ctrl+Return
 check "a missing file reports a failed copy" .hud "Could not copy to the clipboard"
+
+echo "a file list longer than the preview"
+printf 'file:///tmp/item%%20%d.txt\r\n' {1..500} | wl-copy --type text/uri-list >/dev/null 2>&1
+check_output "the list is backed by a file" true jq '.entries[0] | .mime == "text/uri-list" and .bytes > 8192' "$store"
+open_view builtin:clipboard-history
+key ctrl+shift+c
+all_paths() { get_clipboard | cmp -s - <(printf '/tmp/item %d.txt\n' {1..500} | head -c -1); }
+check_output "all 500 paths reach the clipboard" "" all_paths
+
+echo "excluding the app that made a copy"
+config=$HEADLESS_DIR/home/.config/hatchway/config.json
+copy "private test"
+open_view builtin:clipboard-history
+type_text "private test"
+exclude() { key ctrl+k; type_text "exclude app"; }
+exclude
+check "the source can be excluded" .panel.actions[0] "Exclude App from Clipboard History"
+# Simulate another app copying the same text while the panel holds the row.
+jq '.entries[0].source = {appId:"org.example.Files",name:"Files"}' "$store" >"$store.new" && mv "$store.new" "$store"
+source_name() { window_get detail | jq -r '.detail.info[0].value'; }
+check_output "the stored source changed" Files source_name
+key Return
+check "a stale action cannot exclude the new source" .toast.style failure
+exclude
+key Return
+check "the source was added" .toast.title "Files added to Private Apps"
+check_output "the source and existing exclusions are private" true jq '.clipboardDisabledApplications | contains(["1Password","org.example.Files"]) and (index("org.example.TextEditor") == null)' "$config"
+exclude
+check "an existing exclusion is not offered again" .panel.actions '[]'
+key Escape ctrl+t Return
+check "Undo leaves the original entry" '[.toast.title,.selected.title] | join("|")' 'Removed from Private Apps|private test'
+check_output "Undo restores the default exclusions" false jq 'has("clipboardDisabledApplications")' "$config"
 
 exit $headless_fail

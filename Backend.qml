@@ -12,7 +12,7 @@ import "features"
 Item {
   id: backend
 
-  readonly property string version: "0.1.16"
+  readonly property string version: "0.1.17"
   readonly property var paths: Paths.resolve(function(name) { return Quickshell.env(name) })
   readonly property string desktop: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? "hyprland" : "unknown"
   readonly property double startedAt: Date.now()

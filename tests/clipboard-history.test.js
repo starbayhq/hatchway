@@ -109,6 +109,10 @@ test("pinned copies first, then by day, narrowed by type, text or app", () => {
   assert.deepEqual(see("", "all"), [["Pinned", ["clipboard:https://a.org"]], ["Today", ["clipboard:today note"]], ["Yesterday", ["clipboard:yesterday note"]]])
   assert.deepEqual([see("", "link").length, see("NOTE", "all").length, see("ghostty", "all").length], [1, 2, 3])
   assert.deepEqual([see("A.ORG", "all").length, see("a.o.g", "all"), see("(", "all")], [1, [], []], "what you type is no pattern")
+  list = C.setPinned(list, "today note", true)
+  assert.deepEqual(see("", "pinned"), [["Pinned", ["clipboard:https://a.org", "clipboard:today note"]]])
+  assert.deepEqual(see("note", "pinned"), [["Pinned", ["clipboard:today note"]]])
+  assert.deepEqual(see("yesterday", "pinned"), [])
 })
 
 test("a literal phrase can cross from the end of the searchable text into the app name", () => {
@@ -132,6 +136,7 @@ test("narrowing a search keeps the same rows through edits, filter changes and m
   }
   for (const q of ["a", "al", "alpha", "alpha (", "alpha (n", "alpha (none", "alpha", "Al", "", "ghost", "ghostty"]) compare(q)
   compare("al", "link")
+  compare("al", "pinned")
   compare("alp", "all")
   compare("alpha", "all", now + DAY)
   compare("alpha.org Gh")
@@ -157,6 +162,10 @@ test("file lists count nonempty lines and keep the decoded names in the detail p
   assert.equal(title({ ...entry, path: "/history/files.txt" }), "Files")
   assert.equal(title({ ...entry, text: first + "\r\n" }), "a b.txt")
   assert.equal(C.detail(entry).text, "/tmp/a b.txt\n/tmp/c.txt")
+  const actions = (e) => C.actionsFor(e, "App").map(a => a.title)
+  assert.deepEqual(actions(entry).slice(0, 4), ["Paste to App", "Copy to Clipboard", "Open File", "Copy File Paths"])
+  assert.ok(actions({ ...entry, text: first + "\r\n" }).includes("Copy File Path"))
+  assert.ok(!actions(C.add([], text("file://remote/tmp/a"), now)[0]).includes("Copy File Path"))
 })
 
 test("the details count the words of a text, not those of a file's address", () => {

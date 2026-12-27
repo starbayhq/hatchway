@@ -10,6 +10,7 @@ import QtQuick
 // destructive}; the first one is ↵. What an action returns is an outcome:
 //   {close, hud}                 close the launcher, with a message
 //   {push: {kind, title, …}}     open a view
+//   {rootQuery}                  edit this text in All
 //   {toast: {style, title, actions}, pop}
 //   {confirm: {title, message, primary, destructive}}
 // Throw an Error to show its message as a failure.

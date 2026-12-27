@@ -80,6 +80,25 @@ check "the filter button is off" .selected.typeLabel Off
 key Escape Escape
 type_text "2+2"
 check "returning from Settings also clears the hidden filter" .selected.rowKind calculator
+
+echo "editing a calculation from Commands"
+key Return
+check_output "Enter copies the answer" 4 get_clipboard
+printf unchanged | set_clipboard
+request '{"op":"toggleOnly","filter":"commands"}' >/dev/null
+wait_for .hasKeyboard true
+type_text "calculator history"
+key Return
+check "Commands opens the saved calculation" '[.view, .selected.title] | join("|")' "calculator-history|4"
+type_text "4"
+key ctrl+k
+type_text "edit calculation"
+key Return
+check "editing restores the question in All" '[.view, .query, .selected.rowKind] | join("|")' "root|2+2|calculator"
+type_text "+3"
+check "typing continues the calculation" '[.query, .selected.title] | join("|")' "2+2+3|7"
+check_output "editing leaves the clipboard alone" unchanged get_clipboard
+check_output "the stored entry stays unchanged" '["2+2"]' jq -c '[.history[].query]' "$HEADLESS_DIR/home/.local/share/hatchway/db/calculator.json"
 request '{"op":"toggleOnly","filter":"applications"}' >/dev/null
 check "the Applications shortcut still works" '[.rows[] | select(.itemId | startswith("app:"))] | length' 15
 
