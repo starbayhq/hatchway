@@ -16,6 +16,45 @@ test("a file that can't be read or is newer must not be written", () => {
   assert.deepEqual([newer.doc.items, !!newer.problem], [{ a: 1 }, true])
 })
 
+test("well-formed JSON with unusable rows never reaches a view or automatic pruning", () => {
+  for (const [name, bad] of [
+    ["settings", { commands: null }], ["settings", { commands: { app: null } }], ["settings", { general: null }],
+    ["settings", { general: { uiZoom: "big" } }], ["settings", { general: { uiZoom: 100 } }],
+    ["settings", { general: { windowMode: "typo" } }], ["settings", { general: { popToRootTimeout: -1 } }],
+    ["frecency", { items: { app: { anchor: 1, searchTerms: [null] } } }],
+    ["frecency", { items: { "file:/old": {} } }],
+    ["frecency", { items: { "file:/old": null } }], ["frecency", { searchHistory: [42] }],
+    ["emoji", { pinned: {} }], ["snippets", { snippets: [null] }], ["quicklinks", { quicklinks: [{ id: "1", title: "Link" }] }],
+    ["calculator", { history: [{}] }], ["clipboard", { entries: {} }], ["clipboard", { schemaVersion: 7, entries: [null] }]
+  ]) {
+    const text = JSON.stringify(bad), result = Schema.read(text, name)
+    assert.deepEqual([result.doc, !!result.problem], [null, true], name + ": " + text)
+  }
+})
+
+test("clipboard retention needs valid times and pin positions", () => {
+  const history = require("../core/ClipboardHistory.js")
+  const entry = history.add([], { type: "text", text: "note", hash: "a", bytes: 4 }, 100)[0]
+  const load = (patch) => Schema.read(JSON.stringify({ entries: [{ ...entry, ...patch }] }), "clipboard")
+  assert.equal(load({ pinned: 0 }).problem, "")
+  for (const patch of [{ pinned: "0" }, { deletedAt: "yesterday" }, { restoredAt: "today" }, { updatedAt: null }]) assert.equal(load(patch).doc, null)
+  const future = load({ categories: ["unknown"] }).doc.entries[0]
+  assert.equal(history.sections([future], "", "all", 100, () => "")[0].rows[0].title, "note")
+})
+
+test("a file-backed clipboard image can have no text", () => {
+  const history = require("../core/ClipboardHistory.js")
+  const image = history.add([], { type: "image", hash: "a", bytes: 40, path: "/test/a.png" }, 100)[0]
+  const read = (patch) => Schema.read(JSON.stringify({ entries: [{ ...image, ...patch }] }), "clipboard").doc
+  for (const patch of [{}, { text: null }, { text: "" }]) {
+    const entry = read(patch).entries[0]
+    assert.equal(history.detail(entry).image, image.path)
+    assert.equal(history.sections([entry], "image", "all", 100, () => "")[0].rows[0].title, "Image")
+  }
+  assert.equal(read({ type: "text" }), null)
+  assert.equal(read({ path: "" }), null)
+})
+
 test("config keeps known keys with allowed values and drops the rest", () => {
   assert.deepEqual(Schema.withConfigDefaults(null), Schema.configDefaults)
   const c = Schema.withConfigDefaults({ rootFilter: false, keepVisibleOnFocusLoss: "yes", workHoursPerDay: 0, clockFormat: "36h", clipboardDisabledApplications: ["a"], extra: 1 })

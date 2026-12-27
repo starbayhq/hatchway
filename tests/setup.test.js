@@ -18,12 +18,14 @@ function tempHome(t, bindings = "") {
   fs.writeFileSync(home + "/omarchy/default/hypr/bindings/dictation.lua", 'o.bind("ALT + SPACE", "Toggle dictation", "dictation")\n')
   // Nothing here may reach a running shell or Hyprland.
   for (const name of ["hyprctl", "omarchy", "omarchy-shell"]) fs.writeFileSync(home + "/bin/" + name, "#!/bin/bash\nexit 0\n", { mode: 0o755 })
+  fs.writeFileSync(home + "/bin/omarchy-shell", '#!/bin/bash\ncase $2 in ping) echo ok ;; pluginDirectory) echo starbay.hatchway ;; esac\n')
   const file = home + "/.config/hypr/hatchway.lua"
-  const hatchway = (...options) => spawnSync(path.join(__dirname, "../bin/hatchway"), options, {
+  const run = (cli, ...options) => spawnSync(cli, options, {
     env: { HOME: home, XDG_CONFIG_HOME: home + "/.config", OMARCHY_PATH: home + "/omarchy", PATH: home + "/bin:" + process.env.PATH }, encoding: "utf8"
   })
+  const hatchway = (...options) => run(path.join(__dirname, "../bin/hatchway"), ...options)
   return {
-    home, file, hatchway, written: () => fs.existsSync(file) && fs.readFileSync(file, "utf8"), main: () => fs.readFileSync(home + "/.config/hypr/hyprland.lua", "utf8"),
+    home, file, hatchway, run, written: () => fs.existsSync(file) && fs.readFileSync(file, "utf8"), main: () => fs.readFileSync(home + "/.config/hypr/hyprland.lua", "utf8"),
     setup: (option = "--yes") => hatchway("setup", "hyprland", option)
   }
 }
@@ -66,9 +68,64 @@ test("uninstalling removes the hotkey, also from a hyprland.lua that is a link",
   assert.deepEqual([written(), fs.lstatSync(lua).isSymbolicLink(), fs.readFileSync(dotfile, "utf8").trim()], [false, true, ""])
 })
 
+test("an old instance answering ping does not hide a failed install", (t) => {
+  const { home, hatchway } = tempHome(t)
+  fs.writeFileSync(home + "/bin/omarchy-shell", '#!/bin/bash\n[[ $2 != ping ]] || echo ok\n')
+  fs.writeFileSync(home + "/bin/omarchy", '#!/bin/bash\necho "enable failed" >&2\nexit 1\n')
+  const failed = hatchway("install")
+  assert.equal(failed.status, 1)
+  assert.match(failed.stderr, /enable failed/)
+  assert.doesNotMatch(failed.stdout, /Hatchway is running/)
+  // Omarchy's quiet mode returns success even when the rescan fails.
+  fs.writeFileSync(home + "/bin/omarchy-shell", '#!/bin/bash\n[[ $1 == -q ]] && exit 0\n[[ $2 == ping ]] || exit 1\necho ok\n')
+  assert.match(hatchway("install").stderr, /could not rescan/)
+  const plugin = home + "/.config/omarchy/plugins/starbay.hatchway"
+  assert.equal(hatchway("uninstall", "--yes").status, 1, "cannot tell whether the plugin is running")
+  assert.ok(fs.existsSync(plugin))
+  fs.writeFileSync(home + "/bin/omarchy-shell", '#!/bin/bash\n[[ $2 != listPlugins ]] || echo "[]"\n')
+  assert.equal(hatchway("uninstall", "--yes").status, 0, "the shell confirms the links are unused")
+  assert.ok(!fs.existsSync(plugin))
+})
+
+test("install waits for the newest checkout link even after enable succeeds", (t) => {
+  const { home, hatchway } = tempHome(t)
+  assert.equal(hatchway("install").status, 0)
+  fs.symlinkSync(path.join(__dirname, ".."), home + "/.config/omarchy/plugins/starbay.hatchway.dev-2")
+  fs.writeFileSync(home + "/bin/sleep", "#!/bin/bash\nexit 0\n", { mode: 0o755 })
+  const stale = hatchway("install")
+  assert.equal(stale.status, 1)
+  assert.match(stale.stderr, /starbay\.hatchway\.dev-2/)
+  assert.doesNotMatch(stale.stdout, /Hatchway is running/)
+})
+
+test("a cancelled marketplace removal keeps the CLI and hotkey", (t) => {
+  const { home, setup, run, written, main } = tempHome(t)
+  assert.equal(setup().status, 0)
+  const cli = home + "/.config/omarchy/plugins/starbay.hatchway/bin/hatchway", link = home + "/.local/bin/hatchway"
+  for (const file of [cli, link]) fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.copyFileSync(path.join(__dirname, "../bin/hatchway"), cli)
+  fs.symlinkSync(cli, link)
+  fs.writeFileSync(home + "/bin/omarchy", '#!/bin/bash\nexit 1\n')
+  assert.equal(run(link, "uninstall", "--yes").status, 1)
+  assert.equal(fs.readlinkSync(link), cli)
+  assert.ok(written())
+  assert.match(main(), /require\("hypr.hatchway"\)/)
+  fs.writeFileSync(home + "/bin/omarchy", '#!/bin/bash\nmv "$HOME/.config/omarchy/plugins/starbay.hatchway" "$HOME/removed"\n')
+  assert.equal(run(link, "uninstall", "--yes").status, 0)
+  assert.equal(fs.lstatSync(link, { throwIfNoEntry: false }), undefined)
+  assert.equal(written(), false)
+})
+
+test("uninstall leaves a command replaced during removal alone", (t) => {
+  const { home, hatchway } = tempHome(t), link = home + "/.local/bin/hatchway"
+  assert.equal(hatchway("install").status, 0)
+  fs.writeFileSync(home + "/bin/omarchy", '#!/bin/bash\nln -sfn "$HOME/other" "$HOME/.local/bin/hatchway"\n')
+  assert.equal(hatchway("uninstall", "--yes").status, 0)
+  assert.equal(fs.readlinkSync(link), home + "/other")
+})
+
 test("install replaces a hatchway command only if it leads to Hatchway", (t) => {
   const { home, hatchway } = tempHome(t), link = home + "/.local/bin/hatchway", self = path.join(__dirname, "../bin/hatchway")
-  fs.writeFileSync(home + "/bin/omarchy-shell", '#!/bin/bash\n[[ $2 != ping ]] || echo ok\n', { mode: 0o755 })
   fs.mkdirSync(path.dirname(link), { recursive: true })
   for (const [dir, id] of [["copy", "starbay.hatchway"], ["other", "someone.hatchway"]]) {
     fs.mkdirSync(`${home}/${dir}/bin`, { recursive: true })
@@ -97,6 +154,15 @@ test("install replaces a hatchway command only if it leads to Hatchway", (t) => 
     assert.equal(hatchway("uninstall", "--yes").status, 0)
     assert.equal(fs.readlinkSync(link), target)
   }
+})
+
+test("uninstall keeps the hotkey file when a linked Lua file can't be read", (t) => {
+  const { home, setup, hatchway, written } = tempHome(t)
+  assert.equal(setup().status, 0)
+  fs.symlinkSync(home + "/missing.lua", home + "/.config/hypr/extra.lua")
+  const result = hatchway("uninstall", "--yes")
+  assert.ok(written())
+  assert.match(result.stderr, /kept .*hatchway\.lua.*could not check/)
 })
 
 test("uninstalling keeps the hotkey file while something still loads it", (t) => {

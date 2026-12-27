@@ -20,12 +20,14 @@ cd "$HOME/.config/omarchy/plugins"
 [[ -L $PREVIOUS ]] || { echo "the old link went too early" >&2; exit 1; }
 case "$*" in
   "shell listPlugins") printf '[{"id":"starbay.hatchway","enabled":%s}]\n' "$ENABLED" ;;
-  "shell rescanPlugins") printf '%s\n' starbay.hatchway.dev-* | tail -n1 >"$HOME/next"; rm -f "$HOME/asked" ;;
+  "shell rescanPlugins")
+    if [[ -e $HOME/refuse ]]; then rm "$HOME/refuse"; exit 1; fi
+    printf '%s\n' starbay.hatchway.dev-* | tail -n1 >"$HOME/next"; rm -f "$HOME/asked" ;;
   "hatchway pluginDirectory") if [[ -e $HOME/asked && $STALL == no ]]; then cat "$HOME/next"; else touch "$HOME/asked"; echo "$PREVIOUS"; fi ;;
 esac
 `)
   const links = () => fs.readdirSync(plugins).sort()
-  const reload = (previous, options) => spawnSync(repo + "/bin/hatchway", ["reload"], {
+  const reload = (previous, options, command = "reload") => spawnSync(repo + "/bin/hatchway", [command], {
     encoding: "utf8", env: { HOME: home, PATH: home + "/bin:" + process.env.PATH, PREVIOUS: previous, ENABLED: "true", STALL: "no", ...options }
   })
 
@@ -46,4 +48,12 @@ esac
   assert.equal(reload(old).status, 0)
   assert.ok(!links().includes(old))
   assert.deepEqual([links().length, links()[0]], [2, "starbay.hatchway.dev-0"], "another checkout's link stays")
+
+  fake("inotifywait", "echo Launcher.qml")
+  fs.writeFileSync(home + "/refuse", "")
+  const previous = links()[1], dev = reload(previous, {}, "dev")
+  assert.match(dev.stderr, /could not rescan plugins/)
+  assert.equal(dev.status, 0, "the next save can retry a failed rescan")
+  assert.ok(!links().includes(previous))
+  assert.equal(links().length, 2)
 })

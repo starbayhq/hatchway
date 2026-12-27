@@ -70,10 +70,10 @@ Item {
   // Root search on one of its filters. The next opening starts on All again.
   property bool narrowed: false
   function showOnly(filter) {
-    launcher.session.popToRoot()
-    root.show()
-    launcher.session.unfolded = true
-    launcher.session.setFilter(filter)
+    // Opening prepares the list. Don't build an unfiltered one first.
+    launcher.session.resetRoot(filter)
+    if (root.opened) launcher.session.rebuild(true)
+    else root.show()
     root.narrowed = true
   }
   function toggleOnly(filter) {
@@ -87,10 +87,8 @@ Item {
     if (!r.ok) return r
     var outcome = r.data || {}
     if (outcome.push) {
-      // Before showing, so that the view it was on doesn't start anything. `direct`: Esc closes it.
-      launcher.session.popToRoot()
-      root.show()
       launcher.session.push(Object.assign({ direct: true }, outcome.push))
+      root.show()
     } else if (outcome.close) {
       root.hide()
       if (outcome.hud) launcher.session.hud(outcome.hud)

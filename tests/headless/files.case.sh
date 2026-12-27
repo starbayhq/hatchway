@@ -40,7 +40,13 @@ check_output "a folder shows its contents" "README.md" detail '.text | split("\n
 key ctrl+u
 type_text "logo"
 check_output "a picture shows itself" "$HEADLESS_DIR/home/Pictures/logo.svg" detail .image
+ready_images() { items detailImage status | jq '[.[] | select(.visible and .status == 1)] | length'; }
+check_output "the picture finished loading" 1 ready_images
 shot files
+key shift+Escape
+check_output "returning to root releases both preview buffers" '[]' items detailImage
+open_view builtin:search-files
+check_output "the preview loads again on reopening" 1 ready_images
 
 echo "walking folders"
 key ctrl+u
@@ -76,10 +82,18 @@ check_output "Ctrl+Alt+C copies the file" "file://$HEADLESS_DIR/home/Documents/r
 open_view builtin:search-files
 settle
 forget_calls
+touch "$HEADLESS_DIR/reject-trash"
+sed -i '/^exit 0/i [[ -f $HEADLESS_DIR/reject-trash ]] \&\& exit 1' "$HEADLESS_DIR/fakebin/gio"
 key ctrl+d
+check "a failed Trash action keeps the file selected" '[.toast.style, .selected.title] | join("|")' "failure|report.txt"
+rm "$HEADLESS_DIR/reject-trash"
+forget_calls
+wtype -M ctrl -P d -s 950 -p d -m ctrl
+check_output "holding Ctrl+D moves only one file" 1 call_count gio
 check_output "Ctrl+D moves it to the Trash" "trash -- $HEADLESS_DIR/home/Documents/report.txt" bash -c 'jq -r "select(.command == \"gio\") | .args | join(\" \")" "$HEADLESS_DIR/calls.log"'
 check "and says so" .toast.title "report.txt moved to the Trash"
 close_launcher
+check_output "closing releases the runtime file list" "" test ! -e "$HEADLESS_DIR/run/hatchway/files.list"
 store=$HEADLESS_DIR/home/.local/share/hatchway/db/frecency.json
 old=$(jq '(.items[] | .anchor) -= 70 * 86400 | .items["app:old"] = (.items | to_entries[0].value)' "$store") && printf '%s\n' "$old" >"$store"
 restart_launcher
@@ -101,5 +115,50 @@ check "any text can be looked for in files" .selected.itemId files:search
 key Return
 check "with what was typed" "[.view, .query, ($names)] | join(\" \")" "files taxes taxes"
 [[ $(stat -c %a "$HEADLESS_DIR/run/hatchway/files.list") == 600 ]] && pass "the list of names is private" || bad "files.list is readable by others"
+
+echo "changing the folders to search"
+# A failed save must not leave the old names searchable under new settings.
+config=$HEADLESS_DIR/home/.config/hatchway/config.json
+original=$(cat "$config")
+mkdir "$HEADLESS_DIR/run/hatchway/files.list.new"
+jq '.fileSearchScopes = ["~/Pictures"]' <<<"$original" >"$config"
+empty_title() { window_get emptyInfo | jq -r .emptyInfo.title; }
+check_output "a failed scan doesn't reuse the old list" "Couldn’t List Files" empty_title
+rmdir "$HEADLESS_DIR/run/hatchway/files.list.new"
+echo "$original" >"$config"
+check "correcting the settings restores results" "$names" taxes
+# Put the exact name beyond the first batch regardless of directory order.
+mkdir "$HEADLESS_DIR/home/Archive"
+touch "$HEADLESS_DIR/home/Archive"/{annual{001..401},annual,nnu-summary}.txt
+printf 'Archive/%s\n' annual{001..401}.txt annual.txt nnu-summary.txt >>"$HEADLESS_DIR/run/hatchway/files.list"
+key ctrl+u
+type_text "annual"
+check "an exact name beats hundreds of prefixes" .selected.title annual.txt
+key ctrl+u
+type_text "nnu"
+check "a prefix beats hundreds of partial matches" .selected.title nnu-summary.txt
+key ctrl+u
+type_text "taxes"
+check "the original search still works" "$names" taxes
+forget_calls
+key ctrl+comma
+type_text "folders to"
+key Return
+check "starts with the home folder" .selected.title "~"
+key ctrl+d
+check "removes the last folder" .selected.title "Add Folder…"
+key Escape Escape Escape
+check "the old list no longer answers" "[.view, .query, .searchPending, ($names)] | join(\"|\")" "files|taxes|false|"
+[[ $(call_count fd) == 0 ]] && pass "no folders means no scan" || bad "fd ran without a folder"
+key ctrl+u
+check "recent files still work" "$names" "logo.svg"
+
+# Directory order varies. Ask for the one just beyond the old cutoff.
+many="$HEADLESS_DIR/home/Many"
+mkdir "$many"
+touch "$many"/item{1000..6000}
+last=$(find "$many" -mindepth 1 -maxdepth 1 -printf '%f\n' | tail -n 1)
+type_text "~/Many/$last"
+check "an explicit path finds even the last name in a large folder" "$names" "$last"
 
 exit $headless_fail

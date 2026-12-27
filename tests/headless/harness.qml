@@ -122,6 +122,7 @@ ShellRoot {
   function describe(item, extra) {
     var out = { objectName: item.objectName }
     harness.fieldProperties.concat(extra || []).forEach(function(name) { out[name] = harness.plain(item[name]) })
+    if (extra && extra.includes("accessibleName")) out.accessibleName = item.Accessible.name
     try { Object.assign(out, harness.rectOf(item)) } catch (e) {}
     try {
       var caret = item.positionToRectangle(item.cursorPosition)
@@ -183,6 +184,15 @@ ShellRoot {
     if (!harness.launcher) return { loaded: false }
     switch (request.op) {
       case "state": return harness.state()
+      case "scriptsIdle": {
+        // Check for retained clipboard data without sending it to the client.
+        var runners = harness.findAll(harness.window().backend, o => typeof o.queue === "function" && typeof o.cancel === "function", false)
+        return runners.length > 0 && runners.every(o => !o.job && !o.next && !o.stdout?.text)
+      }
+      case "draftReleased": {
+        var writers = harness.findAll(harness.window().backend, o => typeof o.edit === "function" && o.snippet !== undefined, false)
+        return writers.length === 1 && writers[0].snippet === null
+      }
       // Every item with this objectName, with any extra properties asked for.
       case "items": return harness.named(request.name).map(function(o) { return harness.describe(o, request.properties) })
       // Where character `position` of a text field starts, vertically centred.

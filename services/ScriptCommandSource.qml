@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell.Io
 import "../core/ScriptCommands.js" as ScriptCommands
 
 // Scans the script commands folder (not the folders in it):
@@ -12,29 +11,37 @@ Item {
   property var commands: []
 
   function refresh() {
-    if (!source.directory || scan.running) return
-    scan.command = ["bash", "-c", source.scanScript, "scan", source.directory]
-    scan.running = true
+    if (!source.directory) return
+    scan.queue({ script: source.scanScript, parameters: [source.directory], done: source.readCommands })
   }
+  Script { id: scan }
 
-  readonly property string scanScript: 'for f in "$1"/*; do '
-    + '[[ -f $f && -x $f && $f != *.template.* ]] || continue; '
-    + 's=$(stat -c %s - <"$f"); (( s > 0 && s <= 2097152 )) || continue; '
-    + 'printf "\\036%s\\n" "$f"; head -n 60 <"$f"; done'
-
-  Process {
-    id: scan
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var next = []
-        var files = ScriptCommands.splitScan(text)
-        for (var i = 0; i < files.length; i++) {
-          var r = ScriptCommands.parse(files[i].text, files[i].path)
-          if (r.command) next.push(r.command)
-          else console.warn("[hatchway] skipping " + files[i].path + ": " + r.error)
-        }
-        if (JSON.stringify(next) !== JSON.stringify(source.commands)) source.commands = next
-      }
+  function readCommands(text) {
+    var next = []
+    var files = ScriptCommands.splitScan(text)
+    for (var i = 0; i < files.length; i++) {
+      var r = ScriptCommands.parse(files[i].text, files[i].path)
+      if (r.command) next.push(r.command)
+      else console.warn("[hatchway] skipping " + files[i].path + ": " + r.error)
     }
+    if (JSON.stringify(next) !== JSON.stringify(source.commands)) source.commands = next
   }
+
+  // Keep the shell's filename order and pass names on stdin. One find and
+  // one awk read the whole batch instead of a stat and a head per file.
+  readonly property string scanScript: `
+    shopt -s nullglob
+    set -- "$1"/*
+    (( $# )) || exit 0
+    printf "%s\\0" "$@" |
+      find -L -files0-from - -maxdepth 0 -type f -executable ! -path "*.template.*" -size +0c -size -2097153c -print0 |
+      LC_ALL=C awk 'BEGIN { RS = "\\0" }
+        {
+          path = $0
+          printf "\\036%s\\n", path
+          RS = "\\n"
+          for (i = 0; i < 60 && (getline line < path) > 0; i++) printf "%s%s", line, RT
+          close(path)
+          RS = "\\0"
+        }'`
 }

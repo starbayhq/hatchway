@@ -116,6 +116,14 @@ ime commit ""
 key Escape
 ime off
 
+key Tab Tab Tab Right
+check "the dropdown has a selection" .argValues.argument3 s
+key ctrl+k
+check "actions open over the dropdown" .actionPanelOpen true
+click $(center '.argumentInputs[2]')
+check "a click beside the panel leaves the option alone" '[.actionPanelOpen, .argValues.argument3] | join("|")' "false|s"
+key Escape
+
 echo "web searches"
 key ctrl+u
 type_text "zebra stripes & more"

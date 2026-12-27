@@ -5,6 +5,8 @@ before_launch() {
   spy wtype wl-copy wl-paste bash
   # They wait while there is a file named hold and their first argument.
   sed -i 's|^exec|while [[ -e $HEADLESS_DIR/hold$1 ]]; do sleep 0.01; done\n&|' "$HEADLESS_DIR/fakebin/"wl-{copy,paste}
+  sed -i '/^exec/i if [[ -e $HEADLESS_DIR/stall ]] && mv "$HEADLESS_DIR/stall" "$HEADLESS_DIR/stalled"; then while [[ -e $HEADLESS_DIR/stalled ]]; do sleep 0.01; done; fi' "$HEADLESS_DIR/fakebin/wl-copy"
+  sed -i '/^exec/i if [[ $1 == --no-newline && -e $HEADLESS_DIR/fail-read ]]; then /usr/bin/wl-paste "$@"; touch "$HEADLESS_DIR/read-failed"; exit 1; fi' "$HEADLESS_DIR/fakebin/wl-paste"
 }
 start_session
 hold() { touch "$HEADLESS_DIR/hold$1"; }
@@ -52,19 +54,59 @@ check_background "only the second is pasted, once" 25
 sleep 0.2
 check_background "really" 25
 
-echo "into a terminal"
-mkdir "$HEADLESS_DIR/terminal"
-sed 's/org.example.TextEditor/com.mitchellh.ghostty/; s/app-window.sock/terminal.sock/' "$HEADLESS_DIR/app-window/shell.qml" >"$HEADLESS_DIR/terminal/shell.qml"
-qs --no-color -p "$HEADLESS_DIR/terminal" &>/dev/null &
-focused() { swaymsg -t get_tree | jq -r '.. | select(.focused? == true) | .app_id'; }
-check_output "one is open" com.mitchellh.ghostty focused
+echo "a new paste while the old clipboard write is stuck"
+background_text clear >/dev/null
+touch "$HEADLESS_DIR/stall"
 open_launcher
-type_text "8 * 8"
-settle
-forget_calls
+type_text "8 * 4"
 key ctrl+Return
+check_output "the first write is waiting" "" test -f "$HEADLESS_DIR/stalled"
+open_launcher
+type_text "7 * 7"
+key ctrl+Return
+WAIT_TIMEOUT=1300 check_background "the next paste does not wait for the first" 49
+rm -f "$HEADLESS_DIR/stalled"
+sleep 0.2
+check_output "the old write cannot replace it" 49 get_clipboard
+check_background "and only one paste arrived" 49
+
+echo "another copy while the paste is being checked"
+hold --no-newline
+open_launcher
+type_text "7 * 8"
+key ctrl+Return
+check_output "the answer was copied" 56 /usr/bin/wl-paste --no-newline
+printf 'newer clipboard' | set_clipboard
+release --no-newline
+sleep 0.2
+check_background "neither copy was pasted" 49
+
+echo "a clipboard check that returns the text but reports failure"
+touch "$HEADLESS_DIR/fail-read"
+open_launcher
+type_text "7 * 9"
+key ctrl+Return
+check_output "the clipboard reader failed" "" test -f "$HEADLESS_DIR/read-failed"
+rm "$HEADLESS_DIR/fail-read"
+sleep 0.2
+check_background "a failed check never pastes" 49
+
+echo "into a terminal"
+focused() { swaymsg -t get_tree | jq -r '.. | select(.focused? == true) | .app_id'; }
 pasted() { calls wtype | jq -r '.args | join(" ")' | grep shift || :; }
-check_output "the keys are Ctrl+Shift+V" "-M ctrl -M shift -k v -m shift -m ctrl" pasted
+for id in org.omarchy.nvim TUI.float org.codeberg.dnkl.foot com.mitchellh.ghostty; do
+  mkdir "$HEADLESS_DIR/$id"
+  sed "s/org.example.TextEditor/$id/; s/app-window.sock/$id.sock/" "$HEADLESS_DIR/app-window/shell.qml" >"$HEADLESS_DIR/$id/shell.qml"
+  require_private
+  qs --no-color -p "$HEADLESS_DIR/$id" &>/dev/null &
+  check_output "one is open" "$id" focused
+  open_launcher
+  type_text "8 * 8"
+  settle
+  forget_calls
+  key ctrl+Return
+  check_output "$id gets Ctrl+Shift+V" "-M ctrl -M shift -k v -m shift -m ctrl" pasted
+done
 
 echo "going to another window meanwhile"
 swaymsg -q '[app_id="org.example.TextEditor"] focus'
@@ -97,7 +139,7 @@ release --list-types
 sleep 0.6
 seq 1 4000 | set_clipboard
 newest() { jq -r '.entries[0].path' "$data/db/clipboard.json"; }
-whole() { md5sum <"$(newest)"; }
+whole() { local file; file=$(newest) && [[ -f $file ]] && md5sum <"$file"; }
 check_output "the next copy is kept whole" "$(seq 1 4000 | md5sum)" whole
 check_output "and is the only one on disk" "$(basename -- "$(newest)")" ls -A "$data/clipboard"
 
@@ -118,5 +160,18 @@ deleted=$(jq '.entries[0].deletedAt -= 60000' "$data/db/clipboard.json") && prin
 restart_launcher
 check_output "it is gone for good a minute later" "" ls -A "$data/clipboard"
 check_output "from the history too" 0 jq '[.entries[] | select(.deletedAt)] | length' "$data/db/clipboard.json"
+
+echo "an image from an older history"
+require_private
+grim -g "0,0 16x16" - | wl-copy --type image/png >/dev/null 2>&1
+store=$data/db/clipboard.json
+check_output "the image is recorded" image jq -r '.entries[0].type' "$store"
+jq 'del(.entries[0].text)' "$store" >"$store.new" && mv "$store.new" "$store"
+restart_launcher
+open_view builtin:clipboard-history
+check "an image without text still opens" .selected.title Image
+close_launcher
+printf 'after restart' | set_clipboard
+check_output "recording continues" '["after restart","image"]' jq -c '[.entries[0].text, .entries[1].type]' "$store"
 
 exit $headless_fail

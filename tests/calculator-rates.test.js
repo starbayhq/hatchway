@@ -47,11 +47,13 @@ test("rates are fetched once and only for an open launcher, cached, and an old c
   fs.writeFileSync(path.join(dir, "shell.qml"), `import QtQuick
 import Quickshell
 import "services"
+import "core/Calculator.js" as Calculator
 ShellRoot {
   id: shell
   property var seen: ({})
   component Rates: CalculatorData {
     id: rates
+    engine: Calculator
     open: true
     cacheDir: ${JSON.stringify(path.join(dir, "cache") + "/")} + objectName
     onRatesChanged: { var s = shell.seen; s[objectName] = (s[objectName] || []).concat([Object.keys(rates.rates.rates).join("+")]) }

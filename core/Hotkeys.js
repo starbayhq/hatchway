@@ -3,6 +3,28 @@
 
 var KEYS = { RETURN: "↵", ESCAPE: "Esc", LEFT: "←", RIGHT: "→", UP: "↑", DOWN: "↓", COMMA: ",", PERIOD: ".", SLASH: "/", MINUS: "-", EQUAL: "=" }
 
+// Watch the lists that omarchy-cmd-default-browser and xdg-terminal-exec
+// consult. The commands themselves decide which desktop entry wins.
+function preferenceFiles(env) {
+  const config = env("XDG_CONFIG_HOME") || env("HOME") + "/.config"
+  const data = env("XDG_DATA_HOME") || env("HOME") + "/.local/share"
+  const shared = (env("XDG_DATA_DIRS") || "/usr/local/share:/usr/share").split(":").filter((d) => d.startsWith("/"))
+  const desktops = (env("XDG_CURRENT_DESKTOP") || "").toLowerCase().split(":").filter(Boolean)
+  const files = new Set()
+  function add(dir, name) {
+    if (!dir.startsWith("/")) return
+    files.add(dir + "/" + name)
+    desktops.forEach((d) => files.add(dir + "/" + d + "-" + name))
+  }
+  for (const dir of [config].concat((env("XDG_CONFIG_DIRS") || "/etc/xdg").split(":"))) {
+    add(dir, "mimeapps.list")
+    add(dir, "xdg-terminals.list")
+  }
+  for (const dir of [data].concat(shared)) add(dir + "/applications", "mimeapps.list")
+  for (const dir of shared) add(dir + "/xdg-terminal-exec", "xdg-terminals.list")
+  return [...files]
+}
+
 // A command without what starts it (uwsm-app, looking for its window first), or
 // a desktop entry's path and %U.
 function plain(command) {
@@ -29,4 +51,4 @@ function forApp(entry, hotkeys) {
   return hotkeys[entry.id + ".desktop"] || hotkeys[plain((entry.runInTerminal ? "omarchy-launch-tui " : "") + entry.execString)]
 }
 
-if (typeof module !== "undefined") module.exports = { parse: parse, forApp: forApp }
+if (typeof module !== "undefined") module.exports = { preferenceFiles, parse, forApp }

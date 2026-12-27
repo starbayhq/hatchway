@@ -47,7 +47,8 @@ Item {
       property var raw: ""
       property string output: ""
 
-      readonly property var passwords: run.args.filter(function(value, i) { return value && run.script.arguments[i].type === "password" })
+      readonly property var passwords: run.script.arguments.filter((def) => def.type === "password")
+        .map((def) => run.args[def.position - 1]).filter(Boolean)
       function show() {
         // Only the end of a very long output, from a whole line on.
         if (run.raw.length > 100000) {
@@ -75,6 +76,7 @@ Item {
         run.elapsed = Date.now() - run.startedAt
         run.exitCode = code
         run.show()
+        run.raw = ""
         runner.finished(run)
       }
       Component.onDestruction: run.stop()

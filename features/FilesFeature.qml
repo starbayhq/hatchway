@@ -12,6 +12,10 @@ Feature {
   id: files
 
   readonly property string home: files.host.paths.home
+  readonly property string searchError: service.listStatus === 3 ? "File Search Needs fd" : service.listStatus ? "Couldn’t List Files" : ""
+  readonly property string searchHint: !service.folders.length ? "Add a folder in Settings, or type a path starting with ~/ or /."
+    : service.listStatus === 3 ? "Omarchy comes with it. Install it again with: sudo pacman -S fd"
+    : service.listStatus ? "Check your search folders in Settings, then reopen Search Files." : ""
 
   kinds: ["files"]
   hotkey: "files"
@@ -23,10 +27,10 @@ Feature {
   view: ({
     layout: "split", placeholder: "Search files, or type a path…", loading: !service.listed,
     empty: {
-      glyph: "\uf15b", title: service.available ? "No Recent Files" : "File Search Needs fd",   // nf-fa-file
-      message: service.available ? "Type a name to search your home folder." : "Omarchy comes with it. Install it again with: sudo pacman -S fd",
-      noMatchTitle: service.available ? "No Matching Files" : "File Search Needs fd",
-      noMatchMessage: service.available ? "Hidden and ignored files are left out. Settings can change that." : "Omarchy comes with it. Install it again with: sudo pacman -S fd"
+      glyph: "\uf15b", title: files.searchError || "No Recent Files",   // nf-fa-file
+      message: files.searchHint || "Type a name to search your folders.",
+      noMatchTitle: files.searchError || "No Matching Files",
+      noMatchMessage: files.searchHint || "Hidden and ignored files are left out. Settings can change that."
     }
   })
 
@@ -67,7 +71,7 @@ Feature {
       callback(list.length ? [{ id: "files", title: title, rows: list.map((f) => Files.candidate(f, files.home)) }] : [])
     }
     if (!query) service.find("paths", files.recent().join("\n"), files.home, (found) => answer("Recent Files", found))
-    else if (path) service.find("folder", path.folder + "\n", path.folder, (found) => answer(Files.shortPath(path.folder, files.home), Files.inFolder(found, path.name).slice(0, 500)))
+    else if (path) service.find("folder", Files.folderLines(path), path.folder, (found) => answer(Files.shortPath(path.folder, files.home), Files.inFolder(found, path.name).slice(0, 500)))
     else service.find("search", Files.searchLines(query), files.home, (found) => answer("", Files.rank(found, query, files.score).slice(0, 100)))
   }
 
@@ -155,6 +159,7 @@ Feature {
 
   FileSearch {
     id: service
+    open: files.host.launcherOpen
     home: files.home
     directory: files.host.paths.runtime
     scopes: files.host.config.fileSearchScopes

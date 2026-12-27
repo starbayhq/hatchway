@@ -12,25 +12,43 @@ Item {
   property var defaultItems: []
   property var userItems: []
   readonly property var tree: OmarchyMenu.buildTree(OmarchyMenu.completed(source.defaultItems, source.userItems), source.userItems)
-  property var guards: ({ when: {}, checked: {}, disabled: {} })
-  property var providerItems: ({})
+  // Keep the same candidates when an opening gets the same answers. The
+  // shell checks conditions in parallel, so only their order may differ.
+  property string guardRecords: ""
+  readonly property var guards: OmarchyMenu.parseGuardOutput(source.guardRecords)
+  property string providerRecords: ""
+  readonly property var providerItems: OmarchyMenu.providerItems(source.tree, source.providerRecords)
   readonly property bool loading: guardProc.running || providerProc.running
 
-
-  onTreeChanged: source.refresh()
+  onTreeChanged: {
+    // Rows from an old provider must never run a new provider's command.
+    source.providerRecords = ""
+    source.refresh()
+  }
 
   function refresh() {
-    if (stock.model && !guardProc.running) {
-      var items = {}
-      source.tree.order.forEach(function(id) { if (/^[A-Za-z0-9._-]+$/.test(id)) items[id] = source.tree.items[id] })
-      guardProc.requestTree = source.tree
-      guardProc.command = ["bash", "-lc", stock.model.guardScript(items)]
-      guardProc.running = true
+    if (stock.model) source.check(guardProc, source.guardScript)
+    source.check(providerProc, OmarchyMenu.providerScript)
+  }
+
+  // Compile the checks once per menu, then run them on every opening.
+  function check(proc, compile) {
+    // A quick reopen may follow a change that the running check missed.
+    if (proc.running) { proc.again = true; return }
+    proc.again = false
+    if (proc.requestTree !== source.tree) {
+      var script = compile(source.tree)
+      proc.command = script ? ["bash", "-lc", script] : []
+      proc.requestTree = source.tree
     }
-    if (!providerProc.running) {
-      providerProc.command = ["bash", "-lc", OmarchyMenu.providerScript(source.tree)]
-      providerProc.running = true
-    }
+    if (proc.command.length) proc.running = true
+    else if (proc === guardProc) source.guardRecords = ""
+  }
+
+  function guardScript(tree) {
+    var items = {}
+    tree.order.forEach(function(id) { if (/^[A-Za-z0-9._-]+$/.test(id)) items[id] = tree.items[id] })
+    return stock.model.guardScript(items)
   }
 
   // The menu's own compiler asks each thing once for all the conditions about
@@ -51,19 +69,25 @@ Item {
 
   Process {
     id: guardProc
+    property bool again: false
     property var requestTree: null
     stdout: StdioCollector { id: guardRows }
     onExited: function(exitCode) {
-      if (guardProc.requestTree !== source.tree) source.refresh()
-      else if (exitCode === 0) source.guards = OmarchyMenu.parseGuardOutput(guardRows.text)
+      if (guardProc.again || guardProc.requestTree !== source.tree) source.check(guardProc, source.guardScript)
+      else if (exitCode === 0) source.guardRecords = guardRows.text.split("\n").sort().join("\n")
       else console.warn("[hatchway] could not check the menu's conditions; keeping the last answers")
     }
   }
 
   Process {
     id: providerProc
+    property bool again: false
+    property var requestTree: null
     stdout: StdioCollector { id: providerRows }
-    onExited: source.providerItems = OmarchyMenu.providerItems(source.tree, providerRows.text)
+    onExited: {
+      if (providerProc.again || providerProc.requestTree !== source.tree) source.check(providerProc, OmarchyMenu.providerScript)
+      else source.providerRecords = providerRows.text
+    }
   }
 
   function parse(text, path) {

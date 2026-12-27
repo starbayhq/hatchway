@@ -10,12 +10,17 @@ An empty search shows **Favorites**, **Suggestions** (what you use most), **Comm
 and **Applications**. Type and you get **Results**, and below them **Use “…” with…**, which hands your text to a web
 search, a quicklink or Search Files. A dot under an app’s icon means it is running.
 
+- **Applications.** Press `↵` to switch to the app’s most recently used window or start it if none is open.
+  `Shift+↵` asks for a new window. Hatchway recognizes terminal apps that Omarchy names after their command
+  and web apps that specify a browser profile.
 - **Short lists.** What you opened before for the same text comes first, and what you use a lot moves up. The starts of words
   (`gc` or `gchr` for Google Chrome) and other spaces (`wifi`, `fire fox`) count too. Typos and shortened words
   (`nvim`) only show when nothing matches clearly, and at most 20 results do. A guess at something in
   Omarchy’s menu that acts at once, like installing an app, comes last under **Did you mean…**, so `↵` never runs it by accident.
+  If you remove an alias and the command becomes a guess, select it again to run it.
 - **Omarchy’s menu.** Everything in it can be found from here, with where it lives, like *Appearance › Windows*. Add a
-  word of that to narrow it down: `install zed`. Submenus open in place, and toggles show a ✓ when they are on.
+  word of that to narrow it down: `install zed`. Submenus open in place and follow the parents set by your menu
+  extensions. Toggles show a ✓ when they are on.
   The panels on Omarchy’s bar are here too (`wifi`, `sound`, `battery`, `brightness`), as is the system monitor
   (`activity`), and everyday words work: `restart`, `sleep`, `color picker`, `do not disturb`.
   What removes something, resets a configuration or ends your session asks first.
@@ -49,12 +54,19 @@ Angles are in radians unless you add `°` or `deg`. Exchange rates are daily ref
 [Frankfurter](https://frankfurter.dev). Your own currency comes from your time zone, or from `LC_MONETARY` if you set
 one; pick another under Your Currency in [Settings](settings.md).
 
+When the clocks change, a calendar day still counts as one day. Ask for hours to see the elapsed time.
+In `days between 2028-12-25 and 5 jan`, the second date means the next January 5 after the first date.
+
 What you copy or paste from here is kept in **Calculator History** for 90 days.
 
 ## Switch windows
 
 Every open window, the one you used last on top, so opening the list and pressing `↵` takes you back to it. `↵`
 goes to the window on its workspace. A minimized one comes back to the workspace you are on.
+Reopening Hatchway cancels a pending app lookup or focus retry.
+
+`Ctrl+D` asks one window to close. `Ctrl+Shift+D` asks before closing all the windows of that app.
+Any window opened while the question is on screen stays open.
 
 ## Search files
 
@@ -66,6 +78,8 @@ from `poppler`.
 Type a path to walk through folders: start with `~/` or `/`, and press `Tab` to go into the selected one.
 
 There is no index and nothing runs in the background: `fd` lists the names afresh when you open the view.
+Remove every entry under **Folders to Search** to stop scanning. You can still browse by path and open recent files.
+Changes to the folders and exclusions take effect when you return from Settings.
 
 **Which files it finds** is up to the `fileSearch` settings, under File Search in [Settings](settings.md) or in
 `config.json`. What a Git repository ignores is left out as well, and so is what `.ignore` and `.fdignore` files name.
@@ -83,7 +97,7 @@ There is no index and nothing runs in the background: `fd` lists the names afres
 - **Addresses.** Type `github.com/omarchy` or `localhost:3000` and `↵` opens it.
 - **Quicklinks** are your own links. **Create Quicklink** takes a name and a web address, a file or an app link like
   `mailto:me@example.com`. Put `{query}` or any other word in braces in a web address, such as
-  `https://docs.rs/releases/search?query={crate}`, and Hatchway asks for it when you open the link.
+  `https://docs.rs/releases/search?query={crate}` or `localhost:3030?find={query}`, and Hatchway asks for it when you open the link.
   The three of these you use most also take what you typed, below the results.
 
 `Tab` moves from the search into the fields a command or quicklink asks for.
@@ -93,6 +107,9 @@ There is no index and nothing runs in the background: `fd` lists the names afres
 Hatchway records the text, links, colors, files and pictures you copy, and the app they came from, **from the moment
 it is installed**. It keeps the last 1000 for a week, and pinned ones until you delete them. A deleted one leaves the
 disk a minute later, so that Undo can bring it back. `Ctrl+P` shows one type only.
+
+If you unpin or restore a copy that would immediately expire, its retention period starts again. Its last copied
+time stays the same. **Delete All Entries** keeps pins and anything you copy while the question is open.
 
 Copies that password managers mark as secret are never recorded, nor is anything from KeePassXC, Bitwarden,
 1Password and Seahorse, or within half a second of leaving one. You can add apps to that list, keep copies longer, or
@@ -115,6 +132,10 @@ search or in **Search Snippets**: `↵` pastes it, `Ctrl+↵` copies, `Ctrl+E` e
 Placeholders are filled in as you paste: `{clipboard}`, `{date}`, `{time}`, `{datetime}`, `{day}`, and
 `{argument name="Name" default="you"}`, which Hatchway asks for. Dates take a format and an offset:
 `{date format="yyyy-MM-dd" offset="+1d"}`.
+
+`{clipboard}` needs readable text. If the read fails or you reopen Hatchway while it waits, the snippet leaves
+your clipboard alone. If Hatchway can’t save an edit from your editor, fix the storage problem and press
+`Ctrl+E` on that snippet again before restarting the shell. Hatchway retries the draft first.
 
 ## Not there yet
 

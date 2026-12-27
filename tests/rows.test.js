@@ -1,6 +1,6 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
-const { update, layout, find } = require("../core/Rows.js")
+const { update, snapshot, layout, find } = require("../core/Rows.js")
 
 test("a new answer changes only the rows that differ, so the others keep their delegates", () => {
   const rows = [{ itemId: "a" }, { itemId: "b" }], first = rows[0], calls = []
@@ -14,6 +14,30 @@ test("a new answer changes only the rows that differ, so the others keep their d
   assert.equal(rows[0], first)
   update(model, [])
   assert.equal(rows.length, 0)
+})
+
+test("a row can keep its id while its arguments or emoji change", () => {
+  const rows = [], writes = []
+  const model = {
+    get count() { return rows.length }, get: (i) => rows[i], append(data) { rows.push(...data) },
+    set(i, data) { writes.push(i); Object.assign(rows[i], data) }
+  }
+  const section = { id: "results", title: "Results", rows: [{ id: "a", arguments: [] }, { id: "b" }, { id: "c" }] }
+  update(model, layout([section], {}))
+  const selected = snapshot(model, 1)
+  section.rows[0].arguments.push({ name: "name" })
+  update(model, layout([section], {}))
+  assert.deepEqual(writes, [1])
+  assert.equal(selected.argsJson, "[]")
+  assert.equal(rows[1].argsJson, '[{"name":"name"}]')
+
+  const grid = { layout: "grid", columns: 1 }
+  update(model, layout([section], grid))
+  writes.length = 0
+  section.rows[2].symbol = "👍🏽"
+  update(model, layout([section], grid))
+  assert.deepEqual(writes, [3])
+  assert.deepEqual(JSON.parse(rows[3].cellsJson), [{ id: "c", symbol: "👍🏽" }])
 })
 
 test("a list has a title row per section and one shape for every row", () => {

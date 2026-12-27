@@ -27,6 +27,38 @@ var documents = {
   snippets: { file: "snippets.json", empty: { snippets: [] } }
 }
 
+// Check the fields the views and automatic cleanup rely on. A bad row
+// leaves the whole file alone, so a later save can't silently discard it.
+function object(value) { return value !== null && typeof value === "object" && !Array.isArray(value) }
+function strings(list) { return Array.isArray(list) && list.every((v) => typeof v === "string") }
+function rows(list, fields) {
+  return Array.isArray(list) && list.every((row) => object(row) && fields.every((key) => typeof row[key] === "string"))
+}
+
+function usable(doc, name) {
+  if (!Number.isInteger(doc.schemaVersion) || doc.schemaVersion < 0) return false
+  switch (name) {
+    case "settings":
+      return object(doc.commands) && Object.values(doc.commands).every(object) && object(doc.general)
+        && Object.keys(generalDefaults).every((key) => validGeneralValue(key, doc.general[key]))
+    case "emoji":
+    case "frecency":
+      return (name === "emoji" ? strings(doc.pinned) : strings(doc.searchHistory))
+        && object(doc.items) && Object.values(doc.items).every((visit) =>
+          visit != null && (doc.schemaVersion > VERSION || Number.isFinite(visit.anchor))
+          && (visit.searchTerms === undefined || rows(visit.searchTerms, ["term"])))
+    case "snippets": return rows(doc.snippets, ["id", "title", "text"])
+    case "quicklinks": return rows(doc.quicklinks, ["id", "title", "link"])
+    case "calculator": return rows(doc.history, ["id", "query", "result", "copy"]) && doc.history.every((h) => Number.isFinite(h.createdAt))
+    case "clipboard":
+      // Older file-backed images have no text field.
+      return rows(doc.entries, ["id", "hash", "type"]) && doc.entries.every((e) =>
+        (typeof e.text === "string" || (e.type === "image" && e.path && e.text == null))
+        && Number.isFinite(e.updatedAt) && (e.deletedAt == null || Number.isFinite(e.deletedAt)) && (e.pinned == null || Number.isFinite(e.pinned))
+        && (e.restoredAt == null || Number.isFinite(e.restoredAt)) && strings(e.categories) && e.categories.length && (!e.path || typeof e.path === "string"))
+  }
+}
+
 // The document in a file's text: {doc, problem}. With a problem the file must
 // not be written.
 function read(text, name) {
@@ -34,10 +66,13 @@ function read(text, name) {
   let doc = {}
   if (text.trim()) {
     try { doc = JSON.parse(text) } catch (e) { return { doc: null, problem: "is not JSON (" + e.message + ")" } }
-    if (!doc || typeof doc !== "object" || Array.isArray(doc)) return { doc: null, problem: "is not a JSON object" }
+    if (!object(doc)) return { doc: null, problem: "is not a JSON object" }
   }
-  if (doc.general) doc.general = Object.assign({}, empty.general, doc.general)
-  return { doc: Object.assign({ schemaVersion: VERSION }, empty, doc), problem: doc.schemaVersion > VERSION ? "comes from a newer Hatchway" : "" }
+  if (name === "settings" && object(doc.general)) doc.general = Object.assign({}, empty.general, doc.general)
+  doc = Object.assign({ schemaVersion: VERSION }, empty, doc)
+  const newer = doc.schemaVersion > VERSION ? "comes from a newer Hatchway" : ""
+  if (!usable(doc, name)) return { doc: null, problem: newer || "has an unexpected format" }
+  return { doc, problem: newer }
 }
 
 // ↑ on an empty root brings back this many searches.
@@ -86,9 +121,17 @@ var generalChoices = {
   navigationBindings: ["emacs", "vim-motions"]
 }
 
+function validGeneralValue(key, value) {
+  if (!generalDefaults.hasOwnProperty(key) || typeof value !== typeof generalDefaults[key]) return false
+  if (key === "uiZoom") return value >= 0.8 && value <= 1.5
+  // The timer takes a signed 32-bit count of milliseconds.
+  if (key === "popToRootTimeout") return value >= 0 && value * 1000 <= 2147483647
+  return generalChoices[key].includes(value)
+}
+
 function validConfigValue(key, value) {
   if (!configDefaults.hasOwnProperty(key) || typeof value !== typeof configDefaults[key]) return false
-  if (Array.isArray(configDefaults[key])) return Array.isArray(value) && value.every((v) => typeof v === "string")
+  if (Array.isArray(configDefaults[key])) return strings(value)
   if (configChoices[key]) return configChoices[key].includes(value)
   if (key === "currency") return /^(auto|[A-Z]{3})$/.test(value)
   return typeof value !== "number" || (isFinite(value) && value > 0)
@@ -111,5 +154,5 @@ function copy(value) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { generalDefaults, generalChoices, configDefaults, configChoices, validConfigValue, withConfigDefaults, read }
+  module.exports = { generalDefaults, generalChoices, validGeneralValue, configDefaults, configChoices, validConfigValue, withConfigDefaults, read }
 }

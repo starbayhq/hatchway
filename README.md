@@ -108,11 +108,14 @@ The rest is in the launcher too: <kbd>Ctrl</kbd> <kbd>,</kbd> opens the
 
 ## What leaves your computer
 
-Hatchway has no account, no telemetry and no AI features. By itself it makes
-one request: when you open it and its exchange rates are more than 12 hours
-old, it downloads new ones from [Frankfurter](https://frankfurter.dev/). The
-request holds nothing you typed, and you can turn it off. What you type leaves
-your computer only when you open a web search, an address or a quicklink.
+Hatchway has no account, no telemetry and no AI features. When you open it
+and its exchange rates are more than 12 hours old, it checks
+[Frankfurter](https://frankfurter.dev/). The request holds nothing you typed.
+You can turn off Exchange Rates in Settings.
+
+Web searches and web addresses go to your browser when you open them.
+Other quicklinks go to the app that handles the file or link. Script
+commands receive the arguments you enter and can use the network.
 
 It records what you copy from the moment you install it, and keeps it for a
 week. Copies that password managers mark as secret are left out. The history is
@@ -129,6 +132,7 @@ it off. [More about privacy →](docs/settings.md#privacy)
 | [Script commands](docs/script-commands.md) | Turn your scripts into commands |
 | [Settings](docs/settings.md) | Edit the settings file, use the command line and read about privacy |
 | [Design](docs/design.md) | See why it works this way |
+| [Performance](docs/performance.md) | Compare the two menus and check memory and result order during repeated searches |
 | [Development](AGENTS.md) | Run the tests, find your way in the code and add a feature |
 
 ## Part of Starbay

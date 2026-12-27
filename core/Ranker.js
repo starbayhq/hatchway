@@ -4,6 +4,7 @@
 
 var SEARCH_TERM_WINDOW_MS = 1468800000
 var TYPE_PRIORITY = { application: 5, command: 4, quicklink: 3 }
+var NAME_ORDER = { numeric: true, sensitivity: "base" }
 
 // Matcher's scores for a text that is the query, and the least one of a match
 // that isn't a guess.
@@ -38,40 +39,42 @@ function searchTermMatch(terms, query, frecency, openedAt, nowMs) {
 }
 
 function record(candidate, at, query, hits, nowMs) {
+  var frecency = candidate.frecency || 1, type = TYPE_PRIORITY[candidate.type] || 0
+  // Clearing the field sorts the whole list, using only comparePlain.
+  if (!query) return { candidate: candidate, at: at, frecency: frecency, type: type }
   var hit = hits && hits[candidate.id] || {}, title = hit.title || 0, subtitle = hit.subtitle || 0, keyword = hit.keyword || 0
-  var frecency = candidate.frecency || 1, alias = aliasMatch(candidate.alias, query)
+  var alias = aliasMatch(candidate.alias, query)
   var term = searchTermMatch(candidate.searchTerms, query, frecency, candidate.openedAt, nowMs)
   var best = Math.max(title, subtitle), step = frecency >= OFTEN && best > CLEAR ? STEP * (candidate.place ? 0.15 : 1) : 0
   var fits = alias !== "unmatched" || !candidate.disabled && (best >= CLEAR || keyword >= (query.length > 2 ? CLEAR : EXACT))
   return {
     candidate: candidate, at: at, frecency: frecency, alias: alias, term: term, title: title, best: best + step, keyword: keyword,
     exactSubtitle: subtitle === EXACT,
-    type: TYPE_PRIORITY[candidate.type] || 0,
+    type: type,
     matches: alias !== "unmatched" || title + subtitle + keyword > 0,
     // A guess stays one after you picked it, but shows as if it weren't.
     guess: !fits, clear: fits || term > 0
   }
 }
 
-function byName(a, b) { return a.candidate.title.localeCompare(b.candidate.title, undefined, { numeric: true, sensitivity: "base" }) }
+function byName(a, b) { return a.candidate.title.localeCompare(b.candidate.title, undefined, NAME_ORDER) }
 
 function comparePlain(a, b) {
   return b.frecency - a.frecency || !!b.candidate.alias - !!a.candidate.alias || b.type - a.type || byName(a, b)
 }
 
 function compareMatched(a, b, titleAndTerm) {
-  function both(test) { return test(b) - test(a) }
-  var used = b.frecency - a.frecency, sameTerm = both(function(r) { return r.term === SAME })
-  return both(function(r) { return r.alias === "exact" })
+  var used = b.frecency - a.frecency, sameTerm = (b.term === SAME) - (a.term === SAME)
+  return (b.alias === "exact") - (a.alias === "exact")
     || titleAndTerm && (sameTerm || a.term === SAME && used)
-    || both(function(r) { return r.title === EXACT })
+    || (b.title === EXACT) - (a.title === EXACT)
     || a.title === EXACT && (b.term - a.term || comparePlain(a, b))
     || sameTerm || a.term === SAME && comparePlain(a, b)
     || b.exactSubtitle - a.exactSubtitle || a.exactSubtitle && (used || b.title - a.title || comparePlain(a, b))
-    || both(function(r) { return r.alias === "prefix" })
-    || both(function(r) { return r.term === LONGER })
+    || (b.alias === "prefix") - (a.alias === "prefix")
+    || (b.term === LONGER) - (a.term === LONGER)
     || (a.alias === "prefix" || a.term === LONGER) && used
-    || both(function(r) { return r.term === 13 })
+    || (b.term === 13) - (a.term === 13)
     || b.best - a.best || !a.best && b.keyword - a.keyword
     || used || b.title - a.title || b.type - a.type
     || a.candidate.title.length - b.candidate.title.length || byName(a, b)

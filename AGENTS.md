@@ -86,13 +86,16 @@ node --test tests/*.test.js   # unit tests (node's built-in runner; no npm insta
 HATCHWAY_QML_RUNNER=/usr/bin/qs node --test tests/*.test.js  # with the offscreen QML tests in tests/qml
 tests/headless.sh [case…]     # the real launcher with real keys, mouse and clipboard in a sandboxed sway, away from the desktop
                               # (needs sway, wtype, grim, bubblewrap and node)
+tests/performance.sh          # same sandbox, Hatchway and Omarchy's menu, see docs/performance.md
+tests/performance.sh --stress # 120 reopenings with the same searches and checks on result order
+tests/performance.sh --stress-apps # repeat through the Applications shortcut
 mise x act@latest -- act push # run .github/workflows/ci.yml locally in Docker (.actrc picks the image)
 omarchy plugin validate .
 
 bin/hatchway install          # link this checkout into ~/.config/omarchy/plugins, enable it, link the CLI into ~/.local/bin
 hatchway reload               # pick up QML/JS edits
 hatchway dev                  # reload on every save (needs inotifywait)
-tests/smoke.sh                # on the live shell: doctor, IPC, toggle latency (<100 ms). Shows and hides the launcher, never types.
+tests/smoke.sh                # live doctor, IPC and toggle latency (<100 ms). Start with Hatchway closed and the display awake. Never types.
 hatchway call <method> [json] # any backend method; system.info lists them
 qs log -n -p "$OMARCHY_PATH/shell" -t 50    # shell log; our lines start with [hatchway]
 ```
@@ -112,7 +115,7 @@ Check each of these on the machine instead of assuming it; Omarchy changes often
 - **Hyprland config is Lua.** `~/.config/hypr/hyprland.lua` `require`s `default.hypr.omarchy` and the user's `hypr.bindings` etc. `hatchway setup hyprland` writes only `~/.config/hypr/hatchway.lua` and appends one `require("hypr.hatchway")`. An existing `hatchway.lua` is never rewritten, so `hatchway doctor` checks the live binds and says what an older one lacks. Never edit Omarchy's files.
 - **Loading.** Qt 6.12.1 can break objects that are made while it collects garbage in steps: they lose functions and bindings, and nothing is logged. A busy shell can be collecting at any moment. `Launcher.qml` works around it, so keep it small and build nothing else there. `tests/headless/loading.case.sh` fails without it.
 - **Hotkey.** Omarchy uses Super+Space for its menu, Super+Alt+Space for the dock's app grid and Alt+Space for dictation when installed. Hatchway defaults to **Ctrl+Alt+Space** through `hl.dsp.global("hatchway:toggle")`, which starts no process. Never force a Super+Space swap.
-- **The submap.** While shown, Hatchway switches Hyprland to the `hatchway` submap, or Super+J would be Hyprland's split. The submap hides every other bind too, so `hatchway.lua` copies the hardware keys into it by running the binding files again with a stand-in `hl`. Don't run them with the real one: `hl.unbind` clears a chord from every submap, and `hl.on` and `hl.exec_cmd` would run twice.
+- **The submap.** While it holds the keyboard, Hatchway switches Hyprland to the `hatchway` submap, or Super+J would be Hyprland's split. The submap hides every other bind too, so `hatchway.lua` copies the hardware keys into it by running the binding files again with a stand-in `hl`. Don't run them with the real one: `hl.unbind` clears a chord from every submap, and `hl.on` and `hl.exec_cmd` would run twice.
 - **IPC.** `omarchy-shell <target> <fn> args…` answers over the shell's socket, falling back to `qs ipc`. `IpcHandler` functions must have typed params and return a string.
 - **Theme.** Take colors, the font and sizes in `ui/` from `Look`, and draw text with `Label`. They bind to `Commons.Color.menu.*` and `Style.*`, which follow `omarchy theme set` live; no theme parsing.
 - **App launching.** Use `shell.appLibrary.launch(id, name)`: it sends terminal apps to `omarchy-launch-tui` and shows Omarchy's launch OSD.
@@ -135,7 +138,18 @@ Check each of these on the machine instead of assuming it; Omarchy changes often
 
 ## Status
 
-The headless cases pass with Omarchy 4.6.3's shell on Quickshell 0.3.2. They fake Hyprland, so check what depends on it on a real one.
+The headless cases use Omarchy 4.6.3’s shell on Quickshell 0.3.2 with a simulated Hyprland. Check compositor behavior on a real desktop too.
+
+- **Search and memory.** Tests cover reopening during a menu check, changing aliases and filters, keeping guesses off Enter, swapped initials and matching before and after indexing. They check that stale indexes, snippet text and image previews are released. The [performance tests](docs/performance.md) compare both menus and track memory, latency and result order over 3,000 edits each in All and Applications.
+- **Windows and keys.** Tests cover ambiguous desktop entries, delayed lookups, reopening during focus retries, failed restores and windows appearing during Close All. Shortcut checks include layout, default app, runtime and Lua changes, failed reads and reopening during a refresh. Direct hotkeys work across views and after hiding.
+- **Interface.** Cases cover held row numbers, clicks beside popups and emoji, accessible field names, selection after resizing, sleep and wake, stale display scales and recovery.
+- **Clipboard, snippets and emoji.** Checks include interrupted pastes, overlapping Undo deadlines, retention after unpinning, file lists, long entries, failed pins, new copies during search and phrases spanning a copy and its app name. Others cover snippet drafts, failed saves, ranking without rereading long text, emoji ties, missing pins, skin tones, keywords and About text.
+- **Files and scripts.** Cases cover changing folders during search, large directories, holding Trash and reopening during temporary list cleanup. They also cover interrupted scans, linked scripts, header limits, invalid headers, failed runs, overlapping inline refreshes and copying and rerunning completed scripts.
+- **Calculator and web.** Tests check rounding, clock changes, time zones, cached rates, invalid ports and quicklinks that ask for text.
+- **Settings and CLI.** Tests cover damaged and older files, Undo across edits, failed installs and rescans, detecting a stale plugin after reload, cancelled removal and unreadable Lua files.
+
+Earlier live checks on Hyprland 0.57.2 at 1.6× covered immediate reopen and restoring focus and the default submap.
+With the display asleep, an opening without keyboard focus cancelled and left Hyprland's shortcuts available.
 
 T3 Code can pick up Hatchway’s project icon from a fresh checkout in either color scheme.
 

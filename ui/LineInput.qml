@@ -11,6 +11,7 @@ TextInput {
   // and it comes back in here, so the text lives in one place.
   property string value: ""
   property string placeholder: ""
+  Accessible.name: field.placeholder
   property real placeholderOpacity: 0.45
   // For a field sized to its content, like an argument pill.
   readonly property real fittedWidth: Math.ceil(Math.max(field.contentWidth, hint.implicitWidth + hint.anchors.leftMargin)) + field.caretWidth

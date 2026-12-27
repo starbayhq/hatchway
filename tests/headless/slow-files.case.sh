@@ -14,6 +14,15 @@ before_launch() {
     chmod +x "$HEADLESS_DIR/fakebin/$name"
   done
   sed -i 's|^exec \(.*\)|\1\nwhile [[ -e $HEADLESS_DIR/hold-end ]]; do sleep 0.01; done|' "$HEADLESS_DIR/fakebin/fd"
+  cat >"$HEADLESS_DIR/fakebin/rm" <<'SH'
+#!/bin/bash
+if [[ ${!#} == "$XDG_RUNTIME_DIR/hatchway/files.list" && -e $HEADLESS_DIR/hold-cleanup ]]; then
+  touch "$HEADLESS_DIR/cleaning"
+  while [[ -e $HEADLESS_DIR/hold-cleanup ]]; do sleep 0.01; done
+fi
+exec /usr/bin/rm "$@"
+SH
+  chmod +x "$HEADLESS_DIR/fakebin/rm"
 }
 start_session 1280x800 1
 hold() { touch "$HEADLESS_DIR/hold-$1"; }
@@ -32,6 +41,19 @@ fresh() {
   hold rg
 }
 nothing() { sleep 0.2; check "$1" .opened true; check_output "and opens nothing" "" opened; }
+
+echo "entering Search Files"
+hold rg
+open_launcher
+type_text "readme"
+settle
+key $(state '[.rows[] | select(.rowKind == "item") | .itemId] | index("files:search") | [range(.) | "Down"] | join(" ")')
+check "the fallback is selected" .selected.itemId files:search
+key Return
+check "no command stays clickable while waiting for files" '.view == "files" and .searchPending and (.rows | length == 0) and .selected == null' true
+key ctrl+shift+Return Left
+release rg
+check_output "the queued Enter keeps its modifiers" "xdg-terminal-exec" bash -c 'jq -r "select(.command == \"uwsm-app\") | .args[1]" "$HEADLESS_DIR/calls.log"'
 
 echo "Enter before the answer"
 fresh
@@ -118,6 +140,15 @@ release rg
 nothing "holding a mouse button keeps the launcher open"
 input release
 
+fresh
+key ctrl+a
+type_text "taxes"
+key Return
+open_view builtin:emoji-picker
+release rg
+nothing "a direct hotkey cancels the waiting Enter"
+check "a late file search can't replace the picker" '[.view,.depth,.query,.selected.rowKind] | join("|")' 'emoji|2||cells'
+
 echo "a late answer"
 fresh
 key ctrl+a
@@ -147,5 +178,15 @@ for at in "$button" "$row"; do
   input release
   nothing "letting go keeps the launcher open"
 done
+
+echo "reopening during cleanup"
+hold cleanup
+close_launcher
+check_output "removing the list has started" "" test -e "$HEADLESS_DIR/cleaning"
+touch "$HEADLESS_DIR/home/Documents/newest.txt"
+open_view builtin:search-files
+type_text "newest"
+release cleanup
+check "the new list survives the old one's removal" "$names" newest.txt
 
 exit $headless_fail

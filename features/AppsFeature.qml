@@ -22,7 +22,8 @@ Feature {
     .filter(function(c, i, all) { return c && all.indexOf(c) === i }).sort().join("\n")
   // Browser profiles some app names (Apps.claimedProfiles).
   readonly property var claimed: Apps.claimedProfiles(apps.candidates)
-  readonly property var running: Apps.runningApps(apps.candidates, apps.windowClasses.split("\n"))
+  readonly property var firstByKey: Apps.firstByWindowKey(apps.candidates)
+  readonly property var running: Apps.runningApps(apps.candidates, apps.windowClasses.split("\n"), apps.claimed)
 
   function rebuild() {
     var entries = apps.library ? apps.library.sortedEntries("").map(function(row) { return row.entry })
@@ -71,13 +72,15 @@ Feature {
   }
 
   function launch(candidate) {
-    if (apps.library) apps.library.launch(candidate.appId, candidate.title)
-    else Util.execArgv(["uwsm-app", "--", "gtk-launch", candidate.appId + ".desktop"])
+    apps.host.whenHidden(function() {
+      if (apps.library) apps.library.launch(candidate.appId, candidate.title)
+      else Util.execArgv(["uwsm-app", "--", "gtk-launch", "--", candidate.appId + ".desktop"])
+    })
   }
 
   // {name, icon} of the app a window class belongs to.
   function appFor(windowClass) {
-    var app = Apps.findApp(apps.candidates, windowClass, apps.claimed)
+    var app = Apps.findApp(apps.candidates, windowClass, apps.claimed, apps.firstByKey)
     if (app) return { name: app.title, icon: app.iconName }
     var entry = windowClass ? DesktopEntries.heuristicLookup(windowClass) : null
     return { name: entry && entry.name ? String(entry.name) : windowClass, icon: entry && entry.icon ? String(entry.icon) : "" }

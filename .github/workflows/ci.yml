@@ -26,7 +26,7 @@ jobs:
 
       - name: Shell syntax
         run: |
-          for script in bin/hatchway tests/smoke.sh tests/headless.sh tests/headless/*.sh; do
+          for script in bin/hatchway tests/*.sh tests/headless/*.sh; do
             bash -n "$script"
           done
 

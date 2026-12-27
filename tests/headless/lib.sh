@@ -208,6 +208,18 @@ session_pids() {
   echo ${found//\/environ/}
 }
 
+session_shell_pid() {
+  local pid
+  for pid in $(session_pids); do
+    # A short-lived helper can exit between the two reads of /proc.
+    if [[ $(tr '\0' ' ' 2>/dev/null <"/proc/$pid/cmdline") == "qs --no-color -p $HEADLESS_DIR/omarchy/shell " ]]; then
+      echo "$pid"
+      return 0
+    fi
+  done
+  return 1
+}
+
 # ------------------------------------------------------------------ launcher
 
 request() { printf '%s\n' "$1" | socat -t 10 - "UNIX-CONNECT:$HEADLESS_DIR/run/harness.sock"; }
@@ -242,10 +254,9 @@ restart_launcher() {
 
 crash_launcher() {
   local pid
+  pid=$(session_shell_pid) || die "could not find the private shell"
   touch "$HEADLESS_DIR/restart"
-  for pid in $(session_pids); do
-    [[ $(tr '\0' ' ' </proc/$pid/cmdline 2>/dev/null) == "qs --no-color -p $HEADLESS_DIR/omarchy/shell " ]] && kill -9 "$pid"
-  done
+  kill -9 "$pid" || die "could not stop the private shell"
   while [[ -e $HEADLESS_DIR/restart ]]; do sleep 0.02; done
   wait_ready
 }

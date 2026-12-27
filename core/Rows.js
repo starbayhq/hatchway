@@ -1,11 +1,17 @@
 // Keep existing delegates alive across search answers, as Flea 0.3.12's StableModel does for listings.
 function update(model, next) {
-  next.slice(0, model.count).forEach((row, i) => {
-    const old = model.get(i)
-    if (Object.keys(row).some((role) => old[role] !== row[role])) model.set(i, row)
-  })
-  if (model.count > next.length) model.remove(next.length, model.count - next.length)
-  if (model.count < next.length) model.append(next.slice(model.count))
+  const count = model.count, shared = Math.min(count, next.length)
+  // layout gives every row the same roles, including section headers.
+  const roles = shared && Object.keys(next[0])
+  for (let i = 0; i < shared; i++) {
+    const old = model.get(i), row = next[i]
+    for (let j = 0; j < roles.length; j++) {
+      const role = roles[j]
+      if (old[role] !== row[role]) { model.set(i, row); break }
+    }
+  }
+  if (count > next.length) model.remove(next.length, count - next.length)
+  if (count < next.length) model.append(count ? next.slice(count) : next)
 }
 
 // ListModel.get returns a mutable handle, so selection must keep a separate value.
@@ -23,10 +29,11 @@ function layout(sections, spec) {
       rowKind: kind, itemId: id, title: c.title || "", subtitle: c.subtitle || "", typeLabel: c.typeLabel || "",
       glyph: c.glyph || "", glyphFont: c.glyphFont || "", iconName: c.iconName || "", iconless: !!spec.iconless,
       alias: c.alias || "", hotkey: c.hotkey || "", completion: c.completion || "",
+      checked: !!c.checked, disabled: !!c.disabled, risky: under === "guesses",
       // No star on what is already under Favorites.
-      checked: !!c.checked, disabled: !!c.disabled, favorite: (typeof c.favoriteOrder === "number" && under !== "favorites") || !!c.pinned,
+      favorite: (typeof c.favoriteOrder === "number" && under !== "favorites") || !!c.pinned,
       calcInput: c.calcInput || "", calcInputCaption: c.calcInputCaption || "", calcResult: c.calcResult || "", calcResultCaption: c.calcResultCaption || "",
-      argsJson: c.arguments ? JSON.stringify(c.arguments) : "[]", cellsJson: cells ? JSON.stringify(cells) : ""
+      argsJson: c.arguments?.length ? JSON.stringify(c.arguments) : "[]", cellsJson: cells ? JSON.stringify(cells) : ""
     })
   }
   const grid = spec.layout === "grid"
@@ -34,8 +41,14 @@ function layout(sections, spec) {
     under = section.id
     if (section.title || n > 0 || grid) add("section", "section:" + section.id, { title: section.title })
     if (!grid) section.rows.forEach((c) => add(c.kind === "calculator" ? "calculator" : "item", c.id, c))
-    else for (let i = 0; i < section.rows.length; i += spec.columns)
-      add("cells", "line:" + out.length, {}, section.rows.slice(i, i + spec.columns).map((c) => ({ id: c.id, symbol: c.symbol, title: c.title })))
+    else for (let i = 0; i < section.rows.length; i += spec.columns) {
+      const cells = [], end = Math.min(i + spec.columns, section.rows.length)
+      for (let j = i; j < end; j++) {
+        const c = section.rows[j]
+        cells.push({ id: c.id, symbol: c.symbol, title: c.title })
+      }
+      add("cells", "line:" + out.length, {}, cells)
+    }
   })
   return out
 }

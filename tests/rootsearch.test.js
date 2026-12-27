@@ -4,17 +4,27 @@ const Matcher = require("../core/Matcher.js")
 const Ranker = require("../core/Ranker.js")
 const Frecency = require("../core/Frecency.js")
 const Apps = require("../core/Apps.js")
+const Menu = require("../core/OmarchyMenu.js")
 const RS = require("../core/RootSearch.js")
+
+test("an argument named like an inherited property still needs a value", () => {
+  const defs = [{ name: "constructor", required: true }]
+  assert.equal(RS.missingArgument(defs, {}), 0)
+  assert.equal(RS.missingArgument(defs, { constructor: "thing" }), -1)
+})
 
 const deps = { Matcher, Ranker, Frecency }
 const NOW = Date.UTC(2026, 9, 19, 12)
-const item = (id, title, place = "") => RS.command({ id: "omarchy:" + id, menuId: id, title, subtitle: place, place, browsable: !place })
+const menu = (items) => Menu.candidates(Menu.buildTree(Menu.parse(JSON.stringify(items)).items, []))
 const candidates = [["firefox", "Firefox", "Web Browser"], ["chromium", "Chromium", "Web Browser"], ["signal-desktop", "Signal", ""]].map(([id, name, genericName]) => Apps.appCandidate({ id, name, genericName, keywords: [], icon: id }))
-  .concat(item("trigger", "Trigger"), item("trigger.toggle", "Toggle", "Trigger"), item("trigger.toggle.nightlight", "Nightlight", "Trigger › Toggle"), item("system", "System"), item("system.lock", "Lock", "System"),
+  .concat(menu({
+    trigger: { label: "Trigger" }, "trigger.toggle": { label: "Toggle" }, "trigger.toggle.nightlight": { label: "Nightlight", action: "toggle" },
+    system: { label: "System" }, "system.lock": { label: "Lock", action: "lock" }
+  }),
     RS.command({ id: "builtin:settings", title: "Settings" }), RS.command({ id: "builtin:create-snippet", title: "Create Snippet", browsable: false }))
 const ctx = (extra) => ({ commands: {}, frecency: {}, nowMs: NOW, ...extra })
 const shown = (sections) => Object.fromEntries(sections.map((s) => [s.id, s.rows.map((r) => r.title)]))
-const muse = { ...item("install.ai.muse", "Muse", "Install › AI"), kind: "omarchy-action" }
+const muse = menu({ install: { label: "Install" }, "install.ai": { label: "AI" }, "install.ai.muse": { label: "Muse", action: "install" } }).pop()
 const root = (query, extra) => shown(RS.rootSections(candidates, query, ctx(extra), deps))
 
 test("your alias, then what you opened for the same text, comes first", () => {
@@ -23,6 +33,20 @@ test("your alias, then what you opened for the same text, comes first", () => {
   assert.equal(root("fir", { commands: { "app:chromium": { alias: "firs" } } }).results[0], "Chromium", "also while typing it")
   assert.deepEqual(root("web").results, ["Firefox", "Chromium"])
   assert.deepEqual(root("web", { frecency: { "app:chromium": Frecency.recordVisit(null, NOW - 1000, "web") } }).results, ["Chromium", "Firefox"])
+})
+
+test("Applications skips indexing commands until the filter changes, including aliases", () => {
+  let reads = 0
+  const command = { id: "cmd", type: "command", title: "Open Document", get keywords() { reads++; return ["browse"] } }
+  const list = [candidates[0], command, candidates[1]]
+  const commands = { cmd: { alias: "fir" }, "app:chromium": { alias: "files" } }
+  const find = (filter, query) => shown(RS.rootSections(list, query, ctx({ filter, commands }), deps)).results
+  assert.deepEqual(find("applications", "fir"), ["Firefox"])
+  assert.equal(reads, 0)
+  assert.equal(find("commands", "files"), undefined)
+  assert.deepEqual(find("all", "browse"), ["Open Document", "Firefox", "Chromium"])
+  assert.deepEqual(find("applications", "files"), ["Chromium"])
+  assert.deepEqual(find("commands", "fir"), ["Open Document"])
 })
 
 test("without text: favorites, what you use, commands and apps, each once", () => {
@@ -54,6 +78,19 @@ test("a guess at something in Omarchy's menu that acts at once is never under �
 test("a submenu lists its children, and searches all below them", () => {
   const submenu = (query) => shown(RS.submenuSections(candidates, "trigger", query, ctx(), deps))
   assert.deepEqual([submenu(""), submenu("night")], [{ menu: ["Toggle"] }, { results: ["Nightlight"] }])
+})
+
+test("browsing and searching a submenu follow its declared parents even when the ids say otherwise", () => {
+  const items = menu({
+    tools: { label: "Tools" }, system: { label: "System" },
+    "tools.audio": { label: "Audio", parent: "system", action: "audio" },
+    personal: { label: "Personal", parent: "tools" }, "my.notes": { label: "Notes", parent: "personal", action: "notes" }
+  })
+  const submenu = (id, query = "") => shown(RS.submenuSections(items, id, query, ctx(), deps))
+  assert.deepEqual(submenu("tools"), { menu: ["Personal"] })
+  assert.deepEqual(submenu("system"), { menu: ["Audio"] })
+  assert.deepEqual(submenu("tools", "notes"), { results: ["Notes"] })
+  assert.deepEqual(submenu("tools", "audio"), {})
 })
 
 test("a day ago goes by the calendar, as the lists are split", () => {

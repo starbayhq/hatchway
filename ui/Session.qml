@@ -4,6 +4,7 @@ import "../core/EmptyStates.js" as EmptyStates
 import "../core/Keymap.js" as Keymap
 import "../core/RootSearch.js" as RootSearch
 import "../core/Rows.js" as Rows
+import "../core/Schema.js" as Schema
 import "../core/ScriptCommands.js" as ScriptCommands
 
 // What the launcher is doing, apart from how it looks: the views you went
@@ -28,11 +29,7 @@ Item {
   signal arrived(int side)
   signal dismissRequested()
 
-  readonly property var general: {
-    session.backend.storeRevision
-    var r = session.backend.ready ? session.backend.callSync("settings.getGeneralSettings", null) : null
-    return r && r.ok ? r.data : ({ uiZoom: 1, windowMode: "expanded", escapeKeyBehavior: "pop-back-or-close", popToRootTimeout: 90, navigationBindings: "emacs" })
-  }
+  readonly property var general: session.backend.settings.doc?.general || Schema.generalDefaults
   readonly property real zoom: session.general.uiZoom > 0 ? session.general.uiZoom : 1
 
   // Navigation bindings: "emacs" moves with Ctrl+N, "vim-motions"
@@ -59,19 +56,42 @@ Item {
   readonly property var filters: session.spec.filters || null
   readonly property string filterTitle: (session.filters || RootSearch.FILTERS).filter(function(f) { return f.id === session.filter }).concat([{ title: "" }])[0].title
 
+  // Hiding the button clears its choice, including the one under Settings.
+  // The Applications and Commands hotkeys can still request a filter later.
+  readonly property bool rootFilterEnabled: session.backend.config.rootFilter
+  onRootFilterEnabledChanged: {
+    if (session.rootFilterEnabled) return
+    if (!session.atRoot) { session.stack[0].filter = "all"; return }
+    if (session.popup === "filter") session.popup = ""
+    if (session.filter !== "all") { session.filter = "all"; session.refresh() }
+  }
+
   // Compact mode hides the list until something is typed, or until a key needs it.
   property bool unfolded: false
   readonly property bool compact: session.general.windowMode === "compact" && session.atRoot && !session.query && !session.unfolded
 
   function push(next) {
     session.closePopups()
-    var below = session.stack.slice(0, -1).concat([Object.assign({}, session.view, { query: session.query, filter: session.filter, selectedIndex: session.selectedIndex })])
-    session.stack = below.concat([next])
+    if (next.direct) {
+      // The hotkey starts afresh. Only build the root list if Back needs it.
+      session.unfolded = false
+      session.select(-1)
+      session.stack = [session.home, next]
+    } else {
+      var current = Object.assign({}, session.view, {
+        query: session.query, filter: session.filter, selectedIndex: session.selectedIndex,
+        // Opening a command can move it into Suggestions before we come back.
+        selectedId: session.atRoot && session.selectedRow ? session.selectedRow.itemId : "",
+        selectedGuess: session.selectedRow?.risky, chosen: session.chosen
+      })
+      session.stack = session.stack.slice(0, -1).concat([current, next])
+    }
     session.filter = "all"
     session.query = String(next.value || "")
+    // When opening, backend.opened and prepare enter this view once.
+    if (!session.shown) return
     session.backend.entering(next)
-    session.rebuild(true)
-    session.arrived(1)
+    session.enterView(1)
   }
 
   function pop() {
@@ -84,16 +104,33 @@ Item {
     session.stack = below
     session.filter = top.filter || "all"
     session.query = top.query || ""
-    session.rebuild(false, top.selectedIndex)
-    session.arrived(-1)
+    session.enterView(-1, top.selectedIndex)
+  }
+
+  function enterView(side, restoreIndex) {
+    session.historyIndex = -1
+    session.rebuild(restoreIndex === undefined, restoreIndex)
+    // Keep the last answer while typing, but never leave rows from another
+    // view or a previous opening clickable while the new list is on its way.
+    if (session.searchPending) {
+      Rows.update(session.rows, [])
+      session.select(-1)
+    }
+    if (side) session.arrived(side)
+  }
+
+  function resetRoot(filter) {
+    session.interrupt()
+    session.unfolded = !!filter
+    session.stack = [session.home]
+    session.historyIndex = -1
+    session.query = ""
+    session.filter = filter || "all"
   }
 
   function popToRoot() {
-    session.interrupt()
-    session.unfolded = false
-    session.stack = [session.home]
-    session.query = ""
-    session.filter = "all"
+    popTimer.stop()
+    session.resetRoot()
     session.rebuild(true)
   }
 
@@ -110,7 +147,7 @@ Item {
     // and the card shows on the next frame instead of after a search. Any
     // other list may have changed since (a new copy in Clipboard History).
     var key = session.rootKey()
-    if (typeof text === "string" || !key || key !== session.builtRootKey) session.rebuild(true)
+    if (typeof text === "string" || !key || key !== session.builtRootKey) session.enterView(0)
     else session.select(session.nextSelectable(-1, 1), 0)
     Qt.callLater(session.focusField)
   }
@@ -153,11 +190,12 @@ Item {
   // What it does with the selection: {reset, restoreIndex}.
   property var landing: null
 
-  // What the root list depends on; "" when not at an empty root.
+  // Only settings and visits change the order of the same candidates.
+  // A new clipboard entry, for instance, leaves the warmed list intact.
   property string builtRootKey: ""
   function rootKey() {
     return session.atRoot && session.query === "" && session.filter === "all"
-      ? session.backend.candidatesRevision + ":" + session.backend.storeRevision : ""
+      ? session.backend.candidatesRevision + ":" + session.backend.settings.revision + ":" + session.backend.root.frecency.revision : ""
   }
 
   function rebuild(resetSelection, restoreIndex) {
@@ -209,19 +247,25 @@ Item {
       session.select(-1)
       return
     }
-    var next = Rows.layout(result.data, session.spec), chosen = session.chosen && !!keepId
-    var at = Rows.find(next, keepId)
-    if (at.index < 0 && session.spec.startOnChecked && !session.query) at = { index: next.map(function(r) { return r.checked }).indexOf(true), column: 0 }
+    var next = Rows.layout(result.data, session.spec), restoring = restoreIndex !== undefined
+    var priorId = restoring ? session.view.selectedId : keepId
+    var wasGuess = restoring ? session.view.selectedGuess : session.selectedRow?.risky
+    var at = Rows.find(next, priorId)
+    var chosen = restoring ? session.view.chosen && at.index >= 0 : session.chosen && !!keepId
     Rows.update(session.rows, next)
-    if (restoreIndex >= 0 && restoreIndex < session.rows.count && session.isSelectable(restoreIndex)) session.select(restoreIndex)
-    else if (at.index >= 0) session.select(at.index, at.column)
+    if (at.index < 0 && restoreIndex >= 0 && restoreIndex < next.length && session.isSelectable(restoreIndex)) at = { index: restoreIndex }
+    if (at.index < 0 && session.spec.startOnChecked && !session.query) at = { index: next.map(function(r) { return r.checked }).indexOf(true), column: 0 }
     // The selected row is gone, deleted or closed: the one in its place is next.
-    else if (keepId) {
+    if (at.index < 0 && keepId) {
       var below = session.nextSelectable(session.selectedIndex - 1, 1)
-      session.select(below >= 0 ? below : session.nextSelectable(session.rows.count, -1))
+      at = { index: below >= 0 ? below : session.nextSelectable(session.rows.count, -1) }
     }
+    // Removing an alias can turn a clear command into a guess. Enter must
+    // reach a guess only if it was picked while already in that section.
+    if (next[at.index]?.risky && !(wasGuess && next[at.index].itemId === priorId)) at.index = -1
+    if (at.index >= 0) session.select(at.index, at.column)
     else session.select(session.nextSelectable(-1, 1), 0)
-    session.chosen = chosen
+    session.chosen = chosen && at.index >= 0
   }
 
   // The list changed under the user. The rows hold still while a panel, an alert
@@ -264,7 +308,7 @@ Item {
   // What to say when there are no rows, or null.
   readonly property var emptyInfo: session.rows.count > 0 && !session.prompt ? null : EmptyStates.forView(session.spec.empty, {
     prompt: session.prompt, query: session.rowsQuery, filter: session.filter, filterTitle: session.filterTitle,
-    loading: !session.backend.ready || !!session.spec.loading
+    loading: session.searchPending || !session.backend.ready || !!session.spec.loading
   })
 
   // ----------------------------------------------------------- selection
@@ -303,7 +347,7 @@ Item {
     var id = snap ? snap.itemId : ""
     if (id !== session.argsForId) {
       session.argsForId = id
-      session.argValues = ({})
+      session.argValues = Object.create(null)
       session.argFocus = -1
     }
     // A refresh of the same row must not rebuild the pill being typed in.
@@ -311,7 +355,7 @@ Item {
     if (argsJson !== session.argsJson) {
       // A value stays with its argument. One that was hidden must not show up in
       // a pill that isn't.
-      var defs = JSON.parse(argsJson), old = session.argDefs.map(function(d) { return JSON.stringify(d) }), kept = {}
+      var defs = JSON.parse(argsJson), old = session.argDefs.map(function(d) { return JSON.stringify(d) }), kept = Object.create(null)
       defs.forEach(function(d) { if (session.argValues[d.name] && old.indexOf(JSON.stringify(d)) >= 0) kept[d.name] = session.argValues[d.name] })
       session.argValues = kept
       session.argsJson = argsJson
@@ -407,7 +451,7 @@ Item {
   // search field, 0.. an argument.
   property var argDefs: []
   property string argsJson: "[]"
-  property var argValues: ({})
+  property var argValues: Object.create(null)
   property int argFocus: -1
   property string argsForId: ""
   onArgFocusChanged: {
@@ -417,7 +461,7 @@ Item {
 
   function setArgument(name, value) {
     session.edits++
-    var values = Object.assign({}, session.argValues)
+    var values = Object.assign(Object.create(null), session.argValues)
     values[name] = value
     session.argValues = values
   }
@@ -435,7 +479,6 @@ Item {
 
   // What ↵ does right now, for the footer's button: {title, subject}, or null. `subject` tells one from another.
   readonly property var primary: {
-    session.backend.storeRevision
     session.backend.runningApps
     if (session.prompt) return { title: session.spec.submitTitle, subject: "submit" }
     if (session.emptyInfo) return session.emptyInfo.action ? { title: session.emptyInfo.action.title, subject: session.emptyInfo.action.id } : null
@@ -481,13 +524,13 @@ Item {
     if (outcome.close) {
       if (outcome.hud) session.hud(outcome.hud)
       session.dismissRequested()
-      session.argValues = ({})
+      session.argValues = Object.create(null)
       session.argFocus = -1
       if (session.atRoot) session.setQuery("")
       return
     }
     // A command that ran keeps the window open; a second ↵ starts it fresh.
-    session.argValues = ({})
+    session.argValues = Object.create(null)
     session.argFocus = -1
     session.rebuild(false)
     if (outcome.toast) session.showToast(outcome.toast.style, outcome.toast.title, outcome.toast.actions)
@@ -513,8 +556,14 @@ Item {
 
   // A click is about what it landed on, even if that still answers the text
   // before the last key. One beside a popup only closes it.
+  function dismissPopup() {
+    if (!session.popup) return false
+    session.interrupt()
+    session.focusField()
+    return true
+  }
   function clickRow(index, column) {
-    if (session.popup) { session.closePopups(); session.focusField(); return }
+    if (session.dismissPopup()) return
     if (session.edits !== session.editsAtPress) return
     if (session.grid) session.select(index, column)
     session.perform("open", index)
@@ -587,7 +636,7 @@ Item {
   property double alertedAt: 0
   onAlertChanged: session.alertedAt = Date.now()
   function confirmAlert() {
-    var payload = Object.assign({}, session.alert.payload, { confirmed: true })
+    var payload = Object.assign({}, session.alert.payload, { confirmed: true, confirmation: session.alert.spec })
     session.alert = null
     session.request(payload)
   }
@@ -705,10 +754,9 @@ Item {
     if (Keymap.listCommand(chord, session.vim) === session.popup) { session.popup = ""; return true }
     var direction = Keymap.direction(chord, session.vim, true)
     if (direction) { session.popupPanel.move(direction); return true }
+    if (session.popup === "actions" && session.runShortcut(chord, session.actions)) return true
     if (key === "↵") { session.popupPanel.activateSelected(); return true }
-    var action = session.popup === "actions" ? session.actions.filter(function(a) { return a.shortcut === chord })[0] : null
-    if (action) session.activatePopup(action.id)
-    return !!action
+    return false
   }
 
   // Keys for the result list. In compact mode the ones that act on a row only
@@ -718,11 +766,11 @@ Item {
       session.withResults(function() { if (session.compact) session.unfolded = true; else run() })
       return true
     }
-    if (key === "↵") return act(function() {
-      // Shift+Enter opens a new window for apps; Enter focuses an open one.
-      if (session.runShortcut(chord)) return
-      session.performNth(Keymap.has(event, Keymap.CTRL) ? (Keymap.has(event, Keymap.SHIFT) ? 2 : 1) : 0)
-    })
+    if (key === "↵") {
+      // Read the modifiers while Qt's key event is still current.
+      var nth = Keymap.has(event, Keymap.CTRL) ? (Keymap.has(event, Keymap.SHIFT) ? 2 : 1) : 0
+      return act(function() { if (!session.runShortcut(chord)) session.performNth(nth) })
+    }
     if (session.argFocus >= 0 && session.handleArgumentKey(event, key)) return true
 
     var direction = Keymap.direction(chord, session.vim, false)
@@ -750,7 +798,7 @@ Item {
       case "page-up": return act(function() { session.move(-8) })
       case "page-down": return act(function() { session.move(8) })
     }
-    if (command.indexOf("open-") === 0) return act(function() {
+    if (command.indexOf("open-") === 0) return event.isAutoRepeat || act(function() {
       var target = session.nthItem(Number(command.slice("open-".length)))
       if (target >= 0) session.perform("open", target)
     })
@@ -759,13 +807,16 @@ Item {
       var copy = session.actionsForSelected().filter(function(a) { return /^copy/.test(a.id) })[0]
       if (copy) session.perform(copy.id)
     })
-    if (Keymap.isShortcut(event, chord, session.vim)) return act(function() { session.runShortcut(chord) })
+    // A held action key such as Ctrl+D must not act on the next row too.
+    if (Keymap.isShortcut(event, chord, session.vim)) return event.isAutoRepeat || act(function() { session.runShortcut(chord) })
     return false
   }
 
   // Runs the selected row's action with this shortcut, if it has one.
-  function runShortcut(chord) {
-    var action = session.actionsForSelected().filter(function(a, i) { return i > 0 && a.shortcut === chord })[0]
+  function runShortcut(chord, actions) {
+    // A letter without a key name must not match an action without a shortcut.
+    if (!chord) return false
+    var action = (actions || session.actionsForSelected()).find(function(a, i) { return i > 0 && a.shortcut === chord })
     if (action) session.perform(action.id)
     return !!action
   }
@@ -806,6 +857,7 @@ Item {
   }
 
   function setZoom(value) {
-    session.backend.callSync("settings.updateGeneralSettings", { uiZoom: Math.round(Math.max(0.8, Math.min(1.5, value)) * 10) / 10 })
+    var result = session.backend.callSync("settings.updateGeneralSettings", { uiZoom: Math.round(Math.max(0.8, Math.min(1.5, value)) * 10) / 10 })
+    if (!result.ok) session.showToast("failure", result.error)
   }
 }

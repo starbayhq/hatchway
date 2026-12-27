@@ -23,6 +23,16 @@ test("reads JSONC, and an unreadable file yields no items and an error", () => {
   assert.deepEqual([M.parse("{nope").items, !!M.parse("{nope").error], [[], true])
 })
 
+test("removing an override restores the original menu and its order", () => {
+  const defaults = M.parse(sample).items.map(Object.freeze)
+  const overrides = M.parse('{"system.lock":{"action":"my-lock"}}').items
+  const custom = M.buildTree(defaults, overrides)
+  const restored = M.buildTree(defaults, [])
+  assert.equal(custom.items["system.lock"].action, "my-lock")
+  assert.equal(restored.items["system.lock"].action, "omarchy-system-lock")
+  assert.deepEqual(restored.order, defaults.map((item) => item.id))
+})
+
 test("your items change fields of Omarchy's and add new ones", () => {
   const tree = treeOf(sample, `{"system.lock":{"label":"Lock Screen"},"personal":{"label":"Personal"},"personal.notes":{"label":"Notes","action":"obsidian"}}`)
   assert.deepEqual([tree.items["system.lock"].label, tree.items["system.lock"].action], ["Lock Screen", "omarchy-system-lock"])
@@ -53,6 +63,7 @@ for (const [version, style] of [["4.0.0", "style"], ["4.5.0-rc2", "appearance"]]
   const font = M.providerItems(tree, `${style}.font\tIosevka\tIosevka\n`)
   const row = (guards) => M.candidates(tree, guards, font).find((c) => c.id === `omarchy:${style}.font.iosevka`)
   assert.ok(row({}).checked)
+  assert.deepEqual(row({}).menuPath, [style, style + ".font"])
   assert.equal(row({ when: { [style]: false } }), undefined, "a hidden menu hides all in it")
 })
 
@@ -75,6 +86,17 @@ test("ending the session, resetting a configuration and removing something ask f
   assert.deepEqual(["update.config.tmux", "remove.development.javascript.node"].map((id) => ask(id).title), ["Reset It", "Remove It"])
   for (const id of ["system.lock", "setup.config.tmux", "remove.package", "constructor", ""]) assert.equal(ask(id), null, id)
   assert.equal(ask("remove.development.javascript", "omarchy-menu"), null)
+})
+
+test("search also asks before a custom reset or removal, even with an unrelated id", () => {
+  const tree = treeOf('{"update":{},"update.config":{},"remove":{},"remove.apps":{},"other":{}}', JSON.stringify({
+    resetEditor: { parent: "update.config", label: "Editor", action: "reset" },
+    uninstall: { parent: "remove.apps", label: "Example", action: "remove" },
+    "remove.apps.moved": { parent: "other", label: "Moved", action: "remove" },
+    pick: { parent: "remove", label: "Pick", action: "pick" }
+  }))
+  const asks = M.candidates(tree).filter((c) => c.action).map((c) => M.confirmationFor(c)?.title)
+  assert.deepEqual(asks, ["Reset Editor", "Remove Example", "Remove Moved", undefined])
 })
 
 const shell = process.env.OMARCHY_PATH || "/usr/share/omarchy"

@@ -48,10 +48,17 @@ function join(texts) {
 // next to a word of the item itself, as in "install zed", never on its own.
 function prepare(c) {
   var title = c.title || "", subtitle = c.subtitle || "", keywords = c.keywords || []
-  var texts = !c.place && subtitle.toLowerCase() !== title.toLowerCase() ? [subtitle] : []
+  // Emoji keywords arrive as space-separated words. Give them the same
+  // boundaries as an array of keywords without allocating each word.
+  if (typeof keywords === "string") keywords = [keywords.replace(/ /g, "\0")]
+  var texts = !c.place && subtitle && subtitle.toLowerCase() !== title.toLowerCase() ? [subtitle] : []
+  // Most menu items have only a title of their own. Apps and emoji usually
+  // have keywords too, but no menu path. Keep each searchable text just once.
+  var name = join([title])
+  var own = texts.length || keywords.length ? join([title].concat(texts, keywords)) : name
   return {
-    id: c.id, inMenu: !!c.place, title: join([title]), subtitle: join(texts), keyword: join(keywords),
-    own: join([title].concat(texts, keywords)), all: join([title, subtitle].concat(keywords))
+    id: c.id, inMenu: !!c.place, title: name, subtitle: texts.length ? join(texts) : null, keyword: keywords.length ? join(keywords) : null,
+    own: own, all: !subtitle || texts.length ? own : join([title, subtitle].concat(keywords))
   }
 }
 
@@ -82,14 +89,19 @@ function parse(query) {
   function counts(ch) { return isLetter(ch) || (ch >= "0" && ch <= "9") }
   var text = transliterate(query).toLowerCase(), chars = text.split(""), count = chars.filter(counts).length
   var typos = !chars.length || !counts(chars[0]) || count < 4 ? 0 : count < 8 ? 1 : 2
-  return { text: text, tight: tighten(text), words: text.split(/\s+/), chars: chars, needed: tighten(text).split(""), typos: typos, firstWord: typos ? wordsOf(join([text])).pop() : null }
+  var tight = tighten(text)
+  return {
+    text: text, tight: tight, prefix: "\0" + text, exact: "\0" + text + "\0", tightPrefix: "\0" + tight,
+    words: text.split(/\s+/), chars: chars, needed: tight.split(""), typos: typos, firstWord: typos ? wordsOf(join([text])).pop() : null
+  }
 }
 
 // How many of the query's letters are nowhere in there, each of them a typo, or
 // Infinity when that rules a match out. "Shutdown" lacks nothing of "shut down".
+// Even a typo has to keep the first letter, though it can trade places.
 function missing(lower, query) {
   for (var i = 0, count = 0; i < query.needed.length; i++)
-    if (lower.indexOf(query.needed[i]) < 0 && (++count > query.typos || !isLetter(query.needed[i]))) return Infinity
+    if (lower.indexOf(query.needed[i]) < 0 && (i === 0 || ++count > query.typos || !isLetter(query.needed[i]))) return Infinity
   return count
 }
 
@@ -152,18 +164,28 @@ function countTypos(text, at, query, i, left, dropped) {
   return best
 }
 
-function score(text, query, isTitle) {
-  var lower = text.lower, lacking = missing(lower, query), letters = query.needed.length
+function score(text, query, isTitle, lacking) {
+  if (!text) return null
+  var lower = text.lower, letters = query.needed.length
+  if (lacking === undefined) lacking = missing(lower, query)
   if (lacking === 0) {
-    if (lower.indexOf("\0" + query.text) >= 0) return lower.indexOf("\0" + query.text + "\0") >= 0 ? EXACT : PREFIX
+    if (lower.indexOf(query.prefix) >= 0) return lower.indexOf(query.exact) >= 0 ? EXACT : PREFIX
     if (startsWord(text, query.text)) return WORD
     if (isTitle && letters > 1) {
-      if (tighten(lower).indexOf("\0" + query.tight) >= 0 || areStarts(text, query.tight)) return STARTS
-      for (var w = 0, words = wordsOf(text), left = Infinity; w < words.length; w++) {
-        if (lower[words[w].at] === query.needed[0]) left = Math.min(left, leftOut(lower, words[w], query.needed))
+      // Initials and skipped letters must start at a word boundary.
+      // An inside match or transposed first pair can still win without one.
+      var start = startsWord(text, query.needed[0])
+      if (start) {
+        if (!text.tight) text.tight = tighten(lower)
+        if (text.tight.indexOf(query.tightPrefix) >= 0 || areStarts(text, query.tight)) return STARTS
       }
       if (letters > 2 && lower.indexOf(query.text) >= 0) return INSIDE
-      if (left < Infinity) return SHORTENED - left * 1000
+      if (start) {
+        for (var w = 0, words = wordsOf(text), left = Infinity; w < words.length; w++) {
+          if (lower[words[w].at] === query.needed[0]) left = Math.min(left, leftOut(lower, words[w], query.needed))
+        }
+        if (left < Infinity) return SHORTENED - left * 1000
+      }
     }
   }
   if (query.typos && lacking < Infinity) {
@@ -175,6 +197,7 @@ function score(text, query, isTitle) {
 
 function fewestTypos(text, query) {
   var best = Infinity, lower = text.lower, chars = query.chars
+  if (!text.words && !startsWord(text, chars[0]) && !startsWord(text, chars[1] + chars[0])) return Infinity
   for (var w = 0, words = wordsOf(text); w < words.length; w++) {
     // Hardly anyone gets the first letter wrong, but it may trade places.
     var at = words[w].at
@@ -198,27 +221,41 @@ function forMenu(score, query) {
 }
 
 // The last list searched, prepared: the next letter searches it again.
-var known = { list: null, prepared: [] }
+var known = {}
+function forget(list) { if (known.list === list) known = {} }
 
 // {candidate id: {title, subtitle, keyword}} for the candidates that match, each
-// its score or null. A list must not change once searched.
-function hits(candidates, query) {
+// its score or null. Keep a list unchanged once searched. Pass once for
+// lists rebuilt on every key so their rows and search texts can be freed.
+// With a filter, leave the other slots empty until a search needs them.
+function hits(candidates, query, once, include) {
   var out = Object.create(null), q = parse(String(query || "").trim())
   if (!q.text) return out
-  if (known.list !== candidates) known = { list: candidates, prepared: candidates.map(prepare) }
-  known.prepared.forEach(function(c) {
-    if (missing(c.all.lower, q) === Infinity) return
-    var hit = { title: score(c.title, q, true), subtitle: score(c.subtitle, q), keyword: score(c.keyword, q) }
+  if (!once && known.list !== candidates) known = { list: candidates, prepared: new Array(candidates.length) }
+  var several = q.words.length > 1
+  for (var i = 0; i < candidates.length; i++) {
+    if (include && !include(candidates[i])) continue
+    var c = !once && known.prepared[i]
+    if (!c) {
+      c = prepare(candidates[i])
+      if (!once) known.prepared[i] = c
+    }
+    // A single word cannot match a menu path. Reject it before scoring
+    // every item under a common heading like Install.
+    var fields = several ? c.all : c.own, lacking = missing(fields.lower, q)
+    if (lacking === Infinity) continue
+    var title = score(c.title, q, true, fields === c.title ? lacking : undefined)
+    var hit = { title: title, subtitle: score(c.subtitle, q), keyword: score(c.keyword, q) }
     // Several words each start one of the candidate's, in any order.
-    if (q.words.length > 1 && q.words.every(function(w) { return startsWord(c.all, w) }) && q.words.some(function(w) { return startsWord(c.own, w) }))
+    if (several && q.words.every(function(w) { return startsWord(c.all, w) }) && (c.all === c.own || q.words.some(function(w) { return startsWord(c.own, w) })))
       hit.keyword = Math.max(hit.keyword, WORD)
     if (c.inMenu) {
       hit.title = forMenu(hit.title, q)
       if (hit.keyword < INSIDE) hit.keyword = forMenu(hit.keyword, q)
     }
     if (hit.title || hit.subtitle || hit.keyword) out[c.id] = hit
-  })
+  }
   return out
 }
 
-if (typeof module !== "undefined") module.exports = { transliterate: transliterate, hits: hits }
+if (typeof module !== "undefined") module.exports = { transliterate: transliterate, hits: hits, forget: forget }

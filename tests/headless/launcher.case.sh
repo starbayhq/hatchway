@@ -31,8 +31,8 @@ cat >"$HEADLESS_DIR/home/.config/hatchway/script-commands/build.sh" <<'SCRIPT'
 # @raycast.schemaVersion 1
 # @raycast.title Build Site
 # @raycast.mode fullOutput
-# @raycast.argument1 { "type": "password", "placeholder": "Token" }
-printf 'Token %s' "${1::4}"; sleep 0.8; echo "${1:4}, ok"
+# @raycast.argument2 { "type": "password", "placeholder": "Token" }
+printf 'Token %s' "${2::4}"; sleep 0.8; echo "${2:4}, ok"
 sleep 1234 & wait
 SCRIPT
 cat >"$HEADLESS_DIR/home/.config/hatchway/script-commands/visitors.sh" <<'SCRIPT'
@@ -146,6 +146,10 @@ type_text "app"
 key Return
 check "a filter can leave nothing" '[.rows[] | select(.rowKind == "item")] | length' 0
 check_item "with a way out" emptyButton "Show All"
+key ctrl+p
+check "the filter opens over the empty view" .dropdownOpen true
+click $(item_center emptyButton)
+check "a click beside it keeps the filter" '[.dropdownOpen, (.rows | length)] | join("|")' "false|0"
 key Return
 check "Enter takes it and keeps the query" '[.query, ([.rows[] | select(.rowKind == "item")] | length > 0)] | map(tostring) | join(",")' "zzqx,true"
 

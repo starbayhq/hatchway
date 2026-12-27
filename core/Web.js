@@ -40,8 +40,10 @@ function placeholders(template) { return [...new Set((template.match(/\{\w+\}/g)
 // throws on half of a surrogate pair, which text cut in the middle of an emoji
 // can end with.
 function fill(template, values) {
-  return template.replace(/\{(\w+)\}/g, (_, name) =>
-    encodeURIComponent(String(values[name] || "").trim().replace(/([\uD800-\uDBFF][\uDC00-\uDFFF])|[\uD800-\uDFFF]/g, "$1")))
+  return template.replace(/\{(\w+)\}/g, (_, name) => {
+    const value = Object.prototype.hasOwnProperty.call(values, name) ? values[name] : ""
+    return encodeURIComponent(String(value ?? "").trim().replace(/([\uD800-\uDBFF][\uDC00-\uDFFF])|[\uD800-\uDFFF]/g, "$1"))
+  })
 }
 
 // ---------------------------------------------------------- quicklinks
@@ -52,10 +54,12 @@ function fill(template, values) {
 function parseTarget(text) {
   const t = text.trim()
   if (!t) return { error: "Type a link first" }
-  if (/^https?:\/\/[^\s\/]/i.test(t)) return { link: t.replace(/\s/g, "%20") }
+  if (/^https?:/i.test(t)) return hasHttpHost(t.replace(/\{\w+\}/g, "1"))
+    ? { link: t.replace(/\s/g, "%20") } : { error: "That doesn’t look like a link" }
   if (/^(javascript|data|file|vbscript):\S/i.test(t)) return { error: "This kind of link can’t be opened" }
   // A path, or a scheme that isn't really a host and its port.
-  if (/^~?\//.test(t) || (/^[a-z][a-z0-9+.-]*:\S/i.test(t) && !/^[^\/]*:\d+(\/|$)/.test(t)))
+  const hostPort = /^(?:localhost|[\w.-]+\.[\w-]+):\d+(?:[\/?#]|$)/i.test(t)
+  if (/^~?\//.test(t) || (!hostPort && /^[a-z][a-z0-9+.-]*:\S/i.test(t)))
     return placeholders(t).length ? { error: "Only web addresses can have {placeholders}" } : { link: t }
   const bare = parseAddress(t.replace(/\{\w+\}/g, "x"))
   return bare ? { link: bare.url.match(/^https?:\/\//)[0] + t } : { error: "That doesn’t look like a link" }
@@ -87,12 +91,21 @@ var FILE_ENDINGS = "bz cc cs db go gz hs js kt md mk ml mm pl pm ps py rb rs sh 
 // Of those, the ones with well-known sites (docs.rs, bun.sh).
 var REAL_ENDINGS = "cc md ml mm pl pm ps py rs sh so tf".split(" ")
 
+// An explicit scheme allows intranet names and bracketed IPv6 addresses,
+// but a missing host or a malformed port still makes the link unusable.
+function hasHttpHost(text) {
+  const authority = text.match(/^https?:\/\/([^\/?#]+)/i)?.[1] || ""
+  const host = authority.slice(authority.lastIndexOf("@") + 1)
+  const m = host.match(/^(?:\[[\da-f:.]+\]|[^\s"<>\\:\[\]]+)(?::(\d{1,5}))?$/i)
+  return !!m && (!m[1] || Number(m[1]) <= 65535)
+}
+
 // {url, sure} for text that is a web address, else null. `sure` is false for a
 // bare name like docs.rs, which could as well be a file.
 function parseAddress(text) {
   var t = text.trim()
   if (!t || /[\s"<>\\^`{|}]/.test(t)) return null
-  if (/^https?:\/\//i.test(t)) return /^https?:\/\/[^\/?#]/i.test(t) ? { url: t, sure: true } : null
+  if (/^https?:/i.test(t)) return hasHttpHost(t) ? { url: t, sure: true } : null
   var m = t.match(/^([^\/?#:]+)(:\d{1,5})?([\/?#].*)?$/)
   if (!m || (m[2] && Number(m[2].slice(1)) > 65535)) return null
   var name = m[1].toLowerCase()

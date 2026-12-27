@@ -33,7 +33,9 @@ click on it restarts the shell.
 hatchway uninstall      # removes the plugin and the command, and asks to remove hatchway.lua
 ```
 
-If something in your Hyprland config still loads `hatchway.lua`, the file stays and the command says where.
+Cancelling Omarchy’s removal prompt keeps the command and hotkey in place. If something in your Hyprland config
+still loads `hatchway.lua`, the file stays and the command says where. Hatchway also keeps the file if it
+can’t read part of the Lua configuration.
 
 Remove any [hotkeys](keyboard.md#keys-of-your-own) you added yourself. Your data stays until you delete `~/.config/hatchway`,
 `~/.local/share/hatchway` and `~/.cache/hatchway`.
@@ -41,4 +43,8 @@ Remove any [hotkeys](keyboard.md#keys-of-your-own) you added yourself. Your data
 ## From a checkout
 
 To work on Hatchway, clone the repository anywhere and run `bin/hatchway install` in it. That links the checkout into
-Omarchy's shell, so keep it in place. `hatchway reload` picks up your edits. [More for developers](../AGENTS.md)
+Omarchy's shell, so keep it in place. `hatchway reload` picks up your edits.
+
+If a reload fails, the previous copy may still answer. Run `hatchway doctor` to see which copy is running
+and check for QML errors. Fix the errors and retry `hatchway reload`. It removes the older links once
+the new copy answers. [More for developers](../AGENTS.md)

@@ -51,8 +51,9 @@ if [[ $image ]]; then
 elif ! grep -qE "^(text/|UTF8_STRING$|STRING$|TEXT$)" <<<"$types"; then exit
 elif grep -qx text/uri-list <<<"$types"; then
   # Files copied in a file manager: keep their URI list, not the plain-text paths.
-  uris=$(timeout 2s wl-paste --type text/uri-list 2>/dev/null)
-  if [[ $uris == file://* ]]; then printf %s "$uris" >"$tmp"; mime=text/uri-list; fi
+  # A sentinel keeps command substitution from stripping the final LF of CRLF.
+  uris=$(timeout 2s wl-paste --no-newline --type text/uri-list 2>/dev/null && printf .) || exit
+  if [[ $uris == file://* ]]; then printf %s "${uris%.}" >"$tmp" || exit; mime=text/uri-list; fi
 fi
 bytes=$(stat -c %s -- "$tmp")
 hash=$(md5sum <"$tmp") && hash=${hash%% *} || exit

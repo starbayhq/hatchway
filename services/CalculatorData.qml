@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell.Io
-import "../core/Calculator.js" as Calculator
 
 // Live inputs for core/Calculator.js: exchange rates (cached daily,
 // central bank rates blended by frankfurter.dev), the current UTC offset of
@@ -8,6 +7,8 @@ import "../core/Calculator.js" as Calculator
 // QML's JS engine has no Intl, so one bash process asks the system (~40 ms).
 Item {
   id: data
+  // Share the feature's calculator so its unit and currency tables are built once.
+  required property var engine
 
   // $XDG_CACHE_HOME/hatchway; empty until the directory exists.
   property string cacheDir: ""
@@ -50,7 +51,7 @@ Item {
       data.request = null
       requestTimeout.stop()
       var parsed = null
-      try { parsed = xhr.status === 200 ? Calculator.parseRates(JSON.parse(xhr.responseText)) : null } catch (e) { }
+      try { parsed = xhr.status === 200 ? data.engine.parseRates(JSON.parse(xhr.responseText)) : null } catch (e) { }
       if (!parsed) {
         console.warn("[hatchway] calculator: could not fetch exchange rates (status " + xhr.status + ")")
         return
@@ -84,7 +85,7 @@ Item {
     onLoaded: {
       try {
         var doc = JSON.parse(text())
-        var parsed = Calculator.parseRates(doc)
+        var parsed = data.engine.parseRates(doc)
         if (parsed) {
           data.rates = parsed
           // A cache from before v2 has 30 currencies: use it, but fetch the rest now.
@@ -112,7 +113,7 @@ Item {
       [[ $LC_MONETARY ]] || for zone in "$here" $(sed -nE "s|^L (.*) $here$|\\1|p" tzdata.zi); do
         grep -hs ^int_curr_symbol /usr/share/i18n/locales/*_$(awk -v zone="$zone" '$3 == zone { print $1 }' zone.tab)
       done
-      locale -k int_curr_symbol`, "hatchway-zones"].concat(Calculator.ZONES)
+      locale -k int_curr_symbol`, "hatchway-zones"].concat(data.engine.ZONES)
     stdout: StdioCollector {
       onStreamFinished: {
         var next = ({})
@@ -122,7 +123,7 @@ Item {
           if (m) next[m[1]] = (m[2] === "-" ? -1 : 1) * (Number(m[3]) * 60 + Number(m[4]))
         }
         data.zones = next
-        data.currency = (text.match(/^int_curr_symbol\W+[A-Z]{3}/gm) || []).map((line) => line.slice(-3)).find((code) => Calculator.CURRENCIES[code]) || ""
+        data.currency = (text.match(/^int_curr_symbol\W+[A-Z]{3}/gm) || []).map((line) => line.slice(-3)).find((code) => data.engine.CURRENCIES[code]) || ""
         data.zonesAt = Date.now()
       }
     }

@@ -23,6 +23,14 @@ test("a second copy counts and moves up; what the launcher copies itself doesn't
   assert.deepEqual([list[0].id, list[0].copyCount, list[0].source.name], ["b", 1, "Ghostty"])
 })
 
+test("a new copy replaces the old file reference without losing the pin", () => {
+  const copy = { ...text("preview"), bytes: 9000, path: "/old/copy.txt" }
+  const pinned = C.setPinned(C.add([], copy, now), copy.hash, true)
+  const next = C.add(pinned, { ...copy, path: "/new/copy.txt" }, now + 1)
+  assert.deepEqual([next[0].path, next[0].pinned, next[0].copyCount], ["/new/copy.txt", 0, 2])
+  assert.deepEqual(C.orphanedPaths(pinned, next), ["/old/copy.txt"])
+})
+
 test("old copies go, but never a pinned one or a file another copy still needs", () => {
   const old = { ...C.add([], text("old"), now - 8 * DAY)[0], path: "/c/old.txt" }
   const pinned = { ...old, id: "p", hash: "p", pinned: 0, path: "/c/shared.png" }
@@ -33,6 +41,23 @@ test("old copies go, but never a pinned one or a file another copy still needs",
   assert.equal(C.prune([old], now, "unlimited").entries.length, 1)
   const many = Array.from({ length: C.MAX_ENTRIES + 5 }, (_, i) => ({ ...fresh, id: String(i) }))
   assert.equal(C.prune(many, now, "unlimited").entries.length, C.MAX_ENTRIES)
+})
+
+test("unpin and Undo keep a copy that would immediately expire or fall out of history", () => {
+  const old = C.setPinned(C.add([], text("old"), now - 8 * DAY), "old", true)
+  const unpinned = C.prune(C.setPinned(old, "old", false), now, "P1W", "old").entries
+  assert.equal(unpinned.length, 1)
+  assert.equal(unpinned[0].updatedAt, now - 8 * DAY, "last copied still tells the truth")
+  assert.equal(C.prune(unpinned, now + DAY, "P1W").entries.length, 1)
+  assert.equal(C.prune(unpinned, now + 8 * DAY, "P1W").entries.length, 0)
+
+  const deleted = C.setDeleted(C.add([], text("last"), now - 1000), "last", now)
+  const full = Array.from({ length: C.MAX_ENTRIES }, (_, i) => ({ ...deleted[0], id: String(i), deletedAt: null }))
+  const undo = C.setDeleted(full.concat(deleted), "last", null)
+  const restored = C.prune(undo, now + 1, "unlimited", "last")
+  assert.equal(restored.entries.length, C.MAX_ENTRIES)
+  assert.deepEqual(restored.removed.map((e) => e.id), [String(C.MAX_ENTRIES - 1)])
+  assert.ok(C.prune(restored.entries, now + 2, "unlimited").entries.some((e) => e.id === "last"))
 })
 
 test("a deleted copy is out of sight and can come back for a minute, file and all", () => {
@@ -49,6 +74,18 @@ test("a deleted copy is out of sight and can come back for a minute, file and al
   assert.deepEqual([ids(again), again[0].copyCount, again[0].pinned, again[0].deletedAt], [["a", "b"], 1, null, undefined], "copied again, it starts over")
 })
 
+test("cleanup follows the earliest Undo deadline across edits", () => {
+  const entries = C.add(C.add([], text("a"), now), text("b"), now + 1)
+  const both = C.setDeleted(C.setDeleted(entries, "a", now), "b", now + 5000)
+  assert.equal(C.nextDeletion(entries), Infinity)
+  assert.equal(C.nextDeletion(both), now + 60000)
+  assert.deepEqual(C.prune(both, now + 59999, "P1W").removed, [])
+  const left = C.prune(both, now + 60000, "P1W").entries
+  assert.equal(C.nextDeletion(left), now + 65000)
+  assert.equal(C.nextDeletion(C.setDeleted(both, "a", null)), now + 65000)
+  assert.equal(C.nextDeletion(C.add(left, text("b"), now + 60001)), Infinity)
+})
+
 test("pinned copies first, then by day, narrowed by type, text or app", () => {
   let list = C.add([], text("yesterday note"), now - DAY)
   list = C.add(list, text("https://a.org"), now - 60000)
@@ -57,6 +94,54 @@ test("pinned copies first, then by day, narrowed by type, text or app", () => {
   assert.deepEqual(see("", "all"), [["Pinned", ["clipboard:https://a.org"]], ["Today", ["clipboard:today note"]], ["Yesterday", ["clipboard:yesterday note"]]])
   assert.deepEqual([see("", "link").length, see("NOTE", "all").length, see("ghostty", "all").length], [1, 2, 3])
   assert.deepEqual([see("A.ORG", "all").length, see("a.o.g", "all"), see("(", "all")], [1, [], []], "what you type is no pattern")
+})
+
+test("a literal phrase can cross from the end of the searchable text into the app name", () => {
+  let entries = C.add([], text("Alpha (notes)".padStart(8192, "x") + "outside"), now)
+  entries = C.add(entries, { type: "image", hash: "pic", source: { name: "Image Viewer" } }, now)
+  const find = (query) => C.sections(entries, query, "all", now, () => "").flatMap((s) => s.rows.map((r) => r.title))
+  assert.equal(find("alpha (notes) GHOST").length, 1)
+  assert.deepEqual(find("outside"), [])
+  assert.deepEqual(find("notes)Ghost"), [])
+  assert.deepEqual(find("image Image Viewer"), ["Image"])
+})
+
+test("narrowing a search keeps the same rows through edits, filter changes and midnight", () => {
+  let entries = C.add([], text("Alpha (notes)"), now)
+  entries = C.add(entries, text("https://alpha.org"), now - DAY)
+  entries = C.setPinned(C.add(entries, text("Beta"), now), "Beta", true)
+  const cache = { entries, titles: [] }
+  function compare(query, filter = "all", time = now) {
+    const args = [entries, query, filter, time, (at, t) => String(t - at)]
+    assert.deepEqual(C.sections(...args, cache), C.sections(...args), query)
+  }
+  for (const q of ["a", "al", "alpha", "alpha (", "alpha (n", "alpha (none", "alpha", "Al", "", "ghost", "ghostty"]) compare(q)
+  compare("al", "link")
+  compare("alp", "all")
+  compare("alpha", "all", now + DAY)
+  compare("alpha.org Gh")
+  entries = C.add(entries, text("alpha.org Ghost"), now)
+  compare("alpha.org Gho")
+})
+
+test("history edits leave the previous save intact", () => {
+  const entries = C.add(C.add([], text("first"), now - DAY), text("second"), now)
+  const before = structuredClone(entries)
+  C.setPinned(entries, "first", true)
+  C.setDeleted(entries, "second", now)
+  C.add(entries, text("first"), now)
+  C.prune(entries, now + 10 * DAY, "P1D", "first")
+  assert.deepEqual(entries, before)
+})
+
+test("file lists count nonempty lines and keep the decoded names in the detail pane", () => {
+  const first = "file:///tmp/a%20b.txt", both = first + "\r\n \r\nfile://localhost/tmp/c.txt\r\n"
+  const entry = C.add([], text(both), now)[0]
+  const title = (e) => C.sections([e], "", "file", now, () => "")[0].rows[0].title
+  assert.equal(title(entry), "2 Files")
+  assert.equal(title({ ...entry, path: "/history/files.txt" }), "Files")
+  assert.equal(title({ ...entry, text: first + "\r\n" }), "a b.txt")
+  assert.equal(C.detail(entry).text, "/tmp/a b.txt\n/tmp/c.txt")
 })
 
 test("the details count the words of a text, not those of a file's address", () => {

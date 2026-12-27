@@ -10,16 +10,57 @@ before_launch() {
   mkdir -p "$config/script-commands"
   printf '#!/bin/bash\n# @raycast.schemaVersion 1\n# @raycast.title Hello\n# @raycast.mode compact\necho hi\n' >"$config/script-commands/hello.sh"
   chmod +x "$config/script-commands/hello.sh"
+  extension=$HEADLESS_DIR/home/.config/omarchy/extensions/omarchy-menu.jsonc
+  mkdir -p "${extension%/*}"
+  echo '{"fonts":{"parent":"setup","label":"Fonts","provider":"fonts"},"setup.muse":{"label":"Muse","action":"omarchy-never"}}' >"$extension"
+  mkdir -p "$HEADLESS_DIR/home/.local/share/hatchway/db"
+  echo '{"commands":{"omarchy:setup.muse":{"alias":"mouse"}}}' >"$HEADLESS_DIR/home/.local/share/hatchway/db/settings.json"
+  printf 'Iosevka\nHack\n' | stub_output omarchy-font-list
+  echo Hack | stub_output omarchy-font-current
   printf '[menu]\nbackground = "#0b2529"\nbackground-alpha = 0.92\ntext = "#e2f2ea"\nselected-background = "#d9e8df"\nselected-background-alpha = 0.94\nselected-text = "#06171a"\n' >"$theme/shell.toml"
   # The screenshot command takes one, of what is on the screen when it starts.
   printf '#!/bin/bash\ngrim -g "240,60 800x680" "$HEADLESS_DIR/capture.part" && mv "$HEADLESS_DIR/capture.part" "$HEADLESS_DIR/capture.png"\n' >"$HEADLESS_DIR/fakebin/omarchy-capture-screenshot"
 }
 start_session 1280x800 1
 
-echo "views"
+echo "reopening"
+open_launcher
+wait_for .ready true
+settle
+root_key() { window_get builtRootKey | jq -r .builtRootKey; }
+before=$(root_key)
+close_launcher
 echo "copied text" | set_clipboard
-WAIT_TIMEOUT=3000 wait_for .ready true
-call calculator.calculate '{"query": "2+2"}' >/dev/null
+check_output "a copy is recorded" "copied text" jq -r '.entries[0].text' "$HEADLESS_DIR/home/.local/share/hatchway/db/clipboard.json"
+open_launcher
+wait_for .ready true
+settle
+check_output "an unchanged menu and a new copy reuse the root list" "$before" root_key
+close_launcher
+# Hold the old answer until the launcher has reopened with a different font.
+cat >"$HEADLESS_DIR/fakebin/omarchy-font-current" <<'SH'
+#!/bin/bash
+cat "$HEADLESS_DIR/stub-output/omarchy-font-current"
+touch "$HEADLESS_DIR/asked"
+while [[ -e $HEADLESS_DIR/hold ]]; do sleep 0.02; done
+SH
+touch "$HEADLESS_DIR/hold"
+open_launcher
+check_output "the first opening asks for the font" "" test -f "$HEADLESS_DIR/asked"
+close_launcher
+echo Iosevka | stub_output omarchy-font-current
+open_launcher
+rm "$HEADLESS_DIR/hold"
+type_text "iosevka"
+check "reopening during a check gets the latest font" '[.selected.title, (.rows[] | select(.itemId == "omarchy:fonts.iosevka").checked)] | join(",")' Iosevka,true
+key ctrl+Return
+check_output "Ctrl+Enter goes to the provider's menu" 'shell summon omarchy.menu {"menu":"fonts"}' \
+  bash -c 'jq -r "select(.command == \"omarchy-shell\") | .args | join(\" \")" "$HEADLESS_DIR/calls.log"'
+forget_calls
+
+echo "views"
+tokyo_time() { call calculator.calculate '{"query": "3am utc in Tokyo"}' | jq -r .data.copy; }
+check_output "the calculator knows the current time zone offsets" 12:00 tokyo_time
 for view in root switch-windows search-files clipboard-history emoji-picker switch-theme calculator-history; do
   if [[ $view == root ]]; then open_launcher; else run_command "builtin:$view"; settle; fi
   spec=$(window_get spec | jq -c .spec)
@@ -65,6 +106,17 @@ done <<<"$ids"
 key ctrl+u
 
 echo "Omarchy's menu"
+type_text "mouse"
+check "an alias selects the command" .selected.itemId omarchy:setup.muse
+key Down Up ctrl+k
+type_text "remove alias"
+key Return
+check "a command that became a guess gives up Enter" '.selected.itemId == "fallback:google" and any(.rows[]; .itemId == "omarchy:setup.muse")' true
+key ctrl+Down ctrl+comma Escape
+check "Back restores a deliberately selected guess" .selected.itemId omarchy:setup.muse
+key ctrl+shift+f
+check "it stays selected after an action" '[.selected.itemId, .toast.title] | join(",")' "omarchy:setup.muse,Added to Favorites"
+key ctrl+u
 type_text "future"
 settle
 key Return
@@ -74,6 +126,8 @@ open_launcher
 type_text "hidden here"
 settle
 check "a row whose condition fails is left out" 'any(.rows[]; .itemId == "omarchy:setup.hidden")' false
+echo '{"setup.hidden":{"when":"true"}}' >"$extension"
+check "an edited menu gets its new conditions" .selected.itemId omarchy:setup.hidden
 key ctrl+u
 
 echo "themes"

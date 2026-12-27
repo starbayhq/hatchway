@@ -45,8 +45,10 @@ Item {
 
     Repeater {
       id: images
-      model: 2
+      // Keep both buffers while browsing. Release even the hidden one on exit.
+      model: pane.detail ? 2 : 0
       Image {
+        objectName: "detailImage"
         anchors.fill: parent
         visible: index === preview.front && !!pane.detail && !!pane.detail.image
         fillMode: Image.PreserveAspectFit

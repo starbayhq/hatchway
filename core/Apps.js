@@ -22,10 +22,12 @@ function appCandidate(entry) {
   }
 }
 
-// host+path of a web app URL, the shape both sides of the match reduce to.
-// The trailing slash is dropped rather than forced: web apps disagree on it.
+// Match omarchy-webapp-window-class. Encode the URL, since an underscore
+// in a window class can be a slash or a literal underscore in the path.
 function webappKey(url) {
-  return "webapp:" + String(url).replace(/^[a-z]+:\/\//i, "").replace(/\/+$/, "").toLowerCase()
+  var parts = url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, "").toLowerCase().split("/")
+  var host = parts.shift().replace(/^.*@/, "").replace(/:\d+$/, "")
+  return "webapp:" + (host + "__" + parts.join("_")).replace(/_+$/, "")
 }
 
 // Chromium writes the profile directory "Profile 1" as Profile_1 in the class.
@@ -40,15 +42,24 @@ function appWindowKeys(entry) {
   var keys = []
   function add(key) { if (key && keys.indexOf(key) < 0) keys.push(key) }
   add(String(entry.id || "").toLowerCase())
-  add(String(entry.startupClass || "").toLowerCase())
+  var startup = String(entry.startupClass || "").toLowerCase()
   var exec = String(entry.execString || "")
   if (!exec && entry.command && entry.command.length) exec = Array.prototype.join.call(entry.command, " ")
+  // omarchy-launch-tui names a terminal after its command unless given an app id.
+  var appId = exec.match(/(?:^|\s)--app-id=(org\.omarchy\.[^\s"']+)/)
+  if (appId) add(appId[1].toLowerCase())
+  else if (entry.runInTerminal && entry.command && entry.command[0])
+    add("org.omarchy." + String(entry.command[0]).split("/").pop().toLowerCase())
   if (/--app=|webapp/.test(exec)) {
-    var url = exec.match(/https?:\/\/[^\s"']+/)
+    var url = exec.match(/https?:\/\/[^\s"']+/i)
     var profile = exec.match(/--profile-directory=(?:"([^"]+)"|'([^']+)'|((?:\\ |[^\s"'])+(?: \d+(?=\s|$))?))/)
     var key = url ? webappKey(url[0]) : ""
     if (key) add(profile ? withProfile(key, (profile[1] || profile[2] || profile[3]).replace(/\\/g, "")) : key)
+    // Omarchy generates a Default class even for a custom Exec. Don't let
+    // that redundant class bypass the profile checks for the same URL.
+    if (startup && key && windowClassKeys(startup).indexOf(key) >= 0) startup = ""
   }
+  add(startup)
   return keys
 }
 
@@ -69,7 +80,7 @@ function windowClassKeys(windowClass, claimed) {
   var keys = [cls]
   var url = cls.replace(/^(brave|chrome|chromium)-/, "")
   if (url === cls) return keys
-  var app = webappKey(url.replace(/-[^-]*$/, "").replace(/__/g, "/").replace(/_/g, "/"))
+  var app = "webapp:" + url.replace(/-[^-]*$/, "").replace(/_+$/, "")
   var inProfile = withProfile(app, url.replace(/^.*-/, ""))
   if (!(claimed && claimed[inProfile])) keys.push(app)
   keys.push(inProfile)
@@ -80,20 +91,22 @@ function windowClassKeys(windowClass, claimed) {
 // open. focusHistoryID 0 is the focused window, higher is older.
 function findAppWindow(clients, keys, claimed) {
   if (!keys || !keys.length) return ""
+  function age(c) { return Number.isFinite(c.focusHistoryID) && c.focusHistoryID >= 0 ? c.focusHistoryID : Infinity }
   var best = null
   for (var i = 0; i < (clients || []).length; i++) {
     var c = clients[i]
     if (!c || !c.class || c.mapped === false) continue
     var matches = windowClassKeys(c.class, claimed).some(function(k) { return keys.indexOf(k) >= 0 })
-    if (matches && (!best || c.focusHistoryID < best.focusHistoryID)) best = c
+    if (matches && (!best || age(c) < age(best))) best = c
   }
   return best ? String(best.address) : ""
 }
 
 // {candidate id: true} for the apps with a window of one of these classes
 // open: the apps findAppWindow would find a window for.
-function runningApps(candidates, windowClasses) {
-  var open = Object.create(null), out = {}, claimed = claimedProfiles(candidates)
+function runningApps(candidates, windowClasses, claimed) {
+  var open = Object.create(null), out = {}
+  claimed = claimed || claimedProfiles(candidates)
   for (var i = 0; i < windowClasses.length; i++)
     if (windowClasses[i]) windowClassKeys(windowClasses[i], claimed).forEach(function(k) { open[k] = true })
   for (var j = 0; j < candidates.length; j++)
@@ -101,10 +114,22 @@ function runningApps(candidates, windowClasses) {
   return out
 }
 
-// The app a window of this class belongs to, or null.
-function findApp(candidates, windowClass, claimed) {
-  var keys = windowClass ? windowClassKeys(windowClass, claimed) : []
-  return candidates.filter(function(c) { return (c.windowKeys || []).some(function(k) { return keys.indexOf(k) >= 0 }) })[0] || null
+// A class may match several keys. Keep the earliest app for each key,
+// and choose the earliest of those, just as a scan in app order would.
+function firstByWindowKey(candidates) {
+  var first = Object.create(null)
+  for (var i = candidates.length - 1; i >= 0; i--)
+    for (var key of candidates[i].windowKeys || []) first[key] = i
+  return first
+}
+
+function findApp(candidates, windowClass, claimed, first) {
+  if (!windowClass) return null
+  first = first || firstByWindowKey(candidates)
+  var at = candidates.length
+  for (var key of windowClassKeys(windowClass, claimed))
+    if (first[key] < at) at = first[key]
+  return candidates[at] || null
 }
 
 function actionsFor(app) {
@@ -117,7 +142,7 @@ function actionsFor(app) {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    appCandidate: appCandidate, claimedProfiles: claimedProfiles,
+    appCandidate: appCandidate, claimedProfiles: claimedProfiles, firstByWindowKey: firstByWindowKey,
     findAppWindow: findAppWindow, findApp: findApp, runningApps: runningApps, actionsFor: actionsFor
   }
 }

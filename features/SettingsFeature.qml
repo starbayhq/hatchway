@@ -41,6 +41,7 @@ Feature {
   readonly property var general: settings.store.loaded ? settings.store.doc.general : ({})
   readonly property var config: settings.host.config
   onConfigChanged: settings.kinds.forEach((kind) => settings.host.rowsChanged(kind))
+  onGeneralChanged: settings.kinds.forEach((kind) => settings.host.rowsChanged(kind))
 
   function valueOf(setting) { return setting.general ? settings.general[setting.key] : settings.config[setting.key] }
   function defaultOf(setting) { return setting.general ? Schema.generalDefaults[setting.key] : Schema.configDefaults[setting.key] }
@@ -51,10 +52,8 @@ Feature {
 
   function updateGeneral(patch) {
     for (var key in patch) {
-      var type = typeof Schema.generalDefaults[key], choices = Schema.generalChoices[key]
-      if (type === "undefined") throw new Error("Unknown general setting " + key)
-      if (typeof patch[key] !== type) throw new Error("Setting " + key + " must be a " + type)
-      if (choices && !choices.includes(patch[key])) throw new Error("Setting " + key + " must be one of " + choices.join(", "))
+      if (!Schema.generalDefaults.hasOwnProperty(key)) throw new Error("Unknown general setting " + key)
+      if (!Schema.validGeneralValue(key, patch[key])) throw new Error("“" + String(patch[key]) + "” does not fit " + key)
     }
     settings.store.update(function(doc) { Object.assign(doc.general, patch) })
     return settings.general
@@ -77,7 +76,7 @@ Feature {
     var out = settings.sectionsFor(request.view), query = request.query.trim()
     if (!query) return out
     var all = [].concat(...out.map((s) => s.rows))
-    var rows = Ranker.rank(all, query, { hits: Matcher.hits(all, query) })
+    var rows = Ranker.rank(all, query, { hits: Matcher.hits(all, query, true) })
     return rows.length ? [{ id: "results", title: "", rows: rows }] : []
   }
 
@@ -183,12 +182,18 @@ Feature {
       return { pop: true }
     }
     var inList = value.includes(option)
+    if (action === "remove" && !inList) throw new Error("This entry is no longer in the list")
     if (action === "open" && inList && setting.type === "list") return settings.ask(setting, "Edit " + setting.noun, option)
     var rest = Settings.without(value, option)
     settings.save(setting, action === "first" ? [option].concat(rest) : inList ? rest : value.concat([option]))
     if (action !== "remove") return {}
     return { toast: { style: "success", title: "Removed from the list", actions: [
-      { id: "undo", title: "Undo", done: "Back in the list", run: () => settings.save(setting, value) }
+      { id: "undo", title: "Undo", done: "Back in the list", run: function() {
+        var current = settings.valueOf(setting).slice()
+        if (current.includes(option)) return
+        current.splice(value.indexOf(option), 0, option)
+        settings.save(setting, current)
+      } }
     ] } }
   }
 

@@ -21,28 +21,38 @@ var TONES = [
   { id: "dark", title: "Dark", modifier: "🏿" }
 ]
 
-// dataRaw: data/emoji.json.
+var INITIAL = /(^|[\s:(-])([a-z])/g
+function capitalize(_, pre, ch) { return pre + ch.toUpperCase() }
+
+// Search the same entries the grid uses. Keep the original name for matching
+// and the title-cased label for display. Keywords in data/emoji.json are
+// individual words separated by spaces, which Matcher accepts as one string.
 function parse(dataRaw) {
   var data
   try { data = JSON.parse(String(dataRaw || "")) } catch (e) { return { groups: [], list: [] } }
   var groups = data.groups || []
   var list = (data.emoji || []).map(function(r) {
-    return { symbol: r[0], name: r[1], title: titleCase(r[1]), group: groups[r[2]] || "", toneable: r[3] === 1, words: r[4].split(" ") }
+    return {
+      id: r[0], title: r[1], label: r[1].replace(INITIAL, capitalize),
+      group: groups[r[2]] || "", toneable: r[3] === 1, keywords: r[4]
+    }
   })
   return { groups: groups, list: list }
 }
 
-function titleCase(name) {
-  return name.replace(/(^|[\s:(-])([a-z])/g, function(_, pre, ch) { return pre + ch.toUpperCase() })
+// Unicode order is also the last tie-breaker for search results.
+function positions(list) {
+  var at = Object.create(null)
+  for (var i = 0; i < list.length; i++) at[list[i].id] = i
+  return at
 }
 
 function applyTone(symbol, tone) {
-  var t = TONES.filter(function(x) { return x.id === tone })[0]
+  var t = TONES.find(function(x) { return x.id === tone })
   if (!t || !t.modifier) return symbol
-  // Not Array.from: QML's engine splits strings into UTF-16 units there.
-  var first = codePoints(symbol)[0] || ""
-  var rest = symbol.slice(first.length)
-  return first + t.modifier + (rest.charAt(0) === "\uFE0F" ? rest.slice(1) : rest)
+  // Insert after the first code point, replacing its optional variation selector.
+  var n = symbol.codePointAt(0) > 0xFFFF ? 2 : 1
+  return symbol.slice(0, n) + t.modifier + symbol.slice(symbol.charAt(n) === "\uFE0F" ? n + 1 : n)
 }
 
 function codePoints(s) {
@@ -56,23 +66,24 @@ function codePoints(s) {
   return out
 }
 
-// state: { pinned: [symbol], recent: [symbol by frecency], tone, filter, and
-// with a query hits: what Matcher found in searchEntries }
+// state: { pinned: [symbol], recent: [symbol by frecency], tone, filter,
+// positions: the list's symbol index, hits: what Matcher found in the list }
 function sections(list, query, state) {
-  var words = String(query || "").toLowerCase().split(/\s+/).filter(Boolean)
   var filter = state.filter && state.filter !== "all" ? state.filter : ""
-  var bySymbol = {}
-  for (var i = 0; i < list.length; i++) bySymbol[list[i].symbol] = list[i]
+  var at = state.positions || positions(list)
+  function entry(symbol) { return list[at[symbol]] }
   function rows(items) { return items.map(function(e) { return candidate(e, state.tone, state.pinned) }) }
 
-  if (words.length) {
-    var hits = [], usual = (state.recent || []).concat(POPULAR)
-    for (var j = 0; j < list.length; j++) {
-      if (filter && list[j].group !== filter) continue
-      var e = list[j], h = state.hits[e.symbol], u = h ? usual.indexOf(e.symbol) : -1
+  if (String(query || "").trim()) {
+    var hits = [], usual = (state.recent || []).concat(POPULAR), rank = Object.create(null)
+    // The first mention wins when a popular emoji was used too.
+    for (var i = usual.length - 1; i >= 0; i--) rank[usual[i]] = i
+    for (var symbol in state.hits) {
+      var e = entry(symbol), h = state.hits[symbol]
+      if (!e || !h || filter && e.group !== filter) continue
       // The best field wins, then the very name, then what you use, what most
       // people use, how the name matches and Unicode's order.
-      if (h) hits.push({ e: e, s: Math.max(h.title, h.keyword), n: h.title === EXACT, u: u < 0 ? usual.length : u, t: h.title, i: j })
+      hits.push({ e: e, s: Math.max(h.title, h.keyword), n: h.title === EXACT, u: rank[symbol] ?? usual.length, t: h.title, i: at[symbol] })
     }
     hits.sort(function(a, b) { return b.s - a.s || b.n - a.n || a.u - b.u || b.t - a.t || a.i - b.i })
     // Guesses only when nothing matches clearly, as in Ranker.rank.
@@ -82,9 +93,9 @@ function sections(list, query, state) {
 
   var out = []
   if (!filter) {
-    var pinned = (state.pinned || []).map(function(s) { return bySymbol[s] }).filter(Boolean)
+    var pinned = (state.pinned || []).map(entry).filter(Boolean)
     var recent = (state.recent || []).filter(function(s) { return (state.pinned || []).indexOf(s) < 0 })
-      .map(function(s) { return bySymbol[s] }).filter(Boolean).slice(0, RECENT_LIMIT)
+      .map(entry).filter(Boolean).slice(0, RECENT_LIMIT)
     if (pinned.length) out.push({ id: "pinned", title: "Pinned", rows: rows(pinned) })
     if (recent.length) out.push({ id: "recent", title: "Recently Used", rows: rows(recent) })
   }
@@ -100,10 +111,10 @@ function sections(list, query, state) {
 }
 
 function candidate(e, tone, pinned) {
-  var symbol = e.toneable ? applyTone(e.symbol, tone) : e.symbol
+  var symbol = e.toneable ? applyTone(e.id, tone) : e.id
   return {
-    id: "emoji:" + e.symbol, type: "emoji", kind: "emoji", title: e.title, subtitle: e.group,
-    glyph: symbol, symbol: symbol, pinned: (pinned || []).indexOf(e.symbol) >= 0
+    id: "emoji:" + e.id, type: "emoji", kind: "emoji", title: e.label, subtitle: e.group,
+    glyph: symbol, symbol: symbol, pinned: (pinned || []).indexOf(e.id) >= 0
   }
 }
 
@@ -127,19 +138,14 @@ function aboutFor(c, e) {
     { label: "Name", value: c.title },
     { label: "Category", value: c.subtitle },
     { label: "Code Points", value: codePoints(c.symbol).map(function(ch) { return "U+" + ch.codePointAt(0).toString(16).toUpperCase() }).join(" ") },
-    { label: "Keywords", value: e ? e.words.join(", ") : "" }
+    { label: "Keywords", value: e ? e.keywords.replace(/ /g, ", ") : "" }
   ].filter(function(r) { return r.value })
-}
-
-// The list as Matcher's candidates: the name as title and the extra keywords.
-function searchEntries(list) {
-  return list.map(function(e) { return { id: e.symbol, title: e.name, keywords: e.words } })
 }
 
 if (typeof module !== "undefined") {
   module.exports = {
     COLUMNS: COLUMNS, TONES: TONES,
-    parse: parse, applyTone: applyTone,
-    sections: sections, searchEntries: searchEntries, candidate: candidate, actionsFor: actionsFor, aboutFor: aboutFor
+    parse: parse, positions: positions, applyTone: applyTone,
+    sections: sections, candidate: candidate, actionsFor: actionsFor, aboutFor: aboutFor
   }
 }

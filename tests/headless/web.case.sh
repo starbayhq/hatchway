@@ -16,6 +16,14 @@ opened() {
 
 echo "typed addresses"
 open_launcher
+type_text '$19.99 * 0.5'
+check "the calculator takes Enter for arithmetic" .selected.rowKind calculator
+key Return
+check_output "and copies the rounded price" '$10.00' get_clipboard
+open_launcher
+type_text "https://example.org:65536"
+check "an invalid port leaves Enter to search" '.selected.title' "Search Google"
+key ctrl+u
 type_text "github.com/omacom"
 check "an address can be opened" "[$first][0]" "Open github.com/omacom"
 key Return
@@ -97,11 +105,32 @@ check_output "as it was" "Rust Docs https://docs.rs/{crate}" quicklinks
 close_launcher
 restart_launcher
 check_output "it survives a restart" "Rust Docs https://docs.rs/{crate}" quicklinks
-readable=$(find "$HEADLESS_DIR"/home/{.config,.cache,.local/share,.local/state}/hatchway "$HEADLESS_DIR/run/hatchway" -perm /077 ! -type l)
+open_launcher
+type_text "create quick"
+settle
+key Tab
+type_text "Local Docs"
+key Tab
+type_text "localhost:3030?find={constructor}"
+key Return
+check "a port can be followed by a query" .toast.title "Local Docs created"
+close_launcher
+open_launcher
+type_text "local docs"
+check "the local quicklink is selected" .selected.title "Local Docs"
+key Return
+check "the field starts empty and gets focus" .argFocus 0
+type_text "steel frame"
+key Return
+check_output "the browser gets the filled link" "url=http://localhost:3030?find=steel%20frame" opened
+close_launcher
+dirs=("$HEADLESS_DIR"/home/{.config,.cache,.local/share}/hatchway "$HEADLESS_DIR/run/hatchway")
+[[ ! -d $HEADLESS_DIR/home/.local/state/hatchway ]] || dirs+=("$HEADLESS_DIR/home/.local/state/hatchway")
+readable=$(find "${dirs[@]}" -perm /077 ! -type l) || bad "could not check file permissions"
 [[ $readable ]] && bad "others can read $readable" || pass "and nobody else can read any of Hatchway's files"
 
 echo "a view opened by its own hotkey"
-run_command builtin:emoji-picker
+open_view builtin:emoji-picker
 check "opens" '[.view, .opened] | map(tostring) | join(" ")' "emoji true"
 key Escape
 check "and Esc closes it" .opened false

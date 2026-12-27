@@ -15,12 +15,18 @@ monitor-input-cycle "$1" && echo "Switching display"
 ```
 
 - Up to three arguments (`text`, `password` or `dropdown`) show as fields next to the search. `Tab` moves into them, and
-  `←`/`→` choose from a dropdown.
+  `←`/`→` choose from a dropdown. Each argument keeps its number. If only `argument2` is defined, `$1` is empty
+  and `$2` holds the answer.
 - `compact` shows the last line the script prints in the footer, `silent` the same after closing the launcher.
 - `inline` shows the first line beside the title and renews it every `refreshTime` (such as `5m`) while Hatchway is open.
+  Press `↵` to refresh it yourself. If an earlier run finishes later, the newer result stays.
 - `fullOutput` shows everything as it arrives. `↵` copies it, `Ctrl+S` stops the script and `Ctrl+R` runs it again. Going
   back stops the script; closing Hatchway lets it finish.
 - `needsConfirmation` asks first, and `currentDirectoryPath` sets the folder the script runs in.
-- Scripts need `chmod +x` and a `#!` line. New ones show up the next time you open Hatchway.
+- Scripts need `chmod +x` and a `#!` line. New ones show up the next time you open Hatchway. A malformed argument
+  header skips just that script.
 
 **Create Script Command** writes one to start from and opens it in your editor.
+
+Only add scripts you trust. Inline scripts run automatically. Arguments, including those from password fields,
+are visible in the process list while the script runs.

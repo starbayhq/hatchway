@@ -15,6 +15,12 @@ Item {
   readonly property string path: store.host.paths.db + "/" + store.name
 
   property var doc: null
+  property var copyDocument: Schema.copy
+  property int revision: 0
+  onDocChanged: store.revision++
+  // Initial read or a change made outside Hatchway. The owning feature
+  // knows which views need to pick up the new document.
+  signal reloaded()
   property bool loaded: false
   property bool readOnly: false
   // What the file holds, as far as we know.
@@ -23,7 +29,7 @@ Item {
 
   function update(change) {
     if (!store.loaded || store.readOnly) throw new Error("Not saved: " + store.name + " can’t be changed right now")
-    var next = Schema.copy(store.doc), old = store.written
+    var next = store.copyDocument(store.doc), old = store.written
     change(next)
     store.written = JSON.stringify(next, null, 2) + "\n"
     if (store.written !== old) {
@@ -37,7 +43,6 @@ Item {
       }
     }
     store.doc = next
-    store.host.storeRevision++
   }
 
   // For what nobody asked to save, like what was opened when. False if it failed.
@@ -60,8 +65,7 @@ Item {
     store.written = text
     store.doc = result.doc || store.doc || Schema.read("", store.document).doc
     store.loaded = true
-    store.host.storeRevision++
-    store.host.rowsChanged("root")
+    store.reloaded()
   }
 
   FileView {

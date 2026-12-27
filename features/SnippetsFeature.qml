@@ -74,13 +74,15 @@ Feature {
           return { toast: { style: "success", title: values.name.trim() + " created" } }
         }
         snippets.fill(s.text, values, action === "open")
-        return action === "open" ? { close: true } : { close: true, hud: "Copied to Clipboard" }
+        return { close: true }
       case "edit-text":
         writer.edit(s)
         return { close: true }
       case "edit-title": return { push: { kind: "snippet", title: "Rename " + s.title, value: s.title, snippet: { id: s.id } } }
       case "delete-entry":
         store.update(function(doc) { doc.snippets = doc.snippets.filter(function(x) { return x.id !== s.id }) })
+        var draft = snippets.watching(s.id)
+        if (draft) { snippets.drafts.splice(snippets.drafts.indexOf(draft), 1); draft.destroy() }
         Quickshell.execDetached(["rm", "-f", "--", snippets.draft(s.id)])
         return snippets.host.root.deleted(candidate.id, s.title, function() { snippets.save(s) })
     }
@@ -98,6 +100,7 @@ Feature {
 
   // view.snippet: {id} to rename, or {text} to save under the typed name.
   function submit(view, text) {
+    if (view.snippet.id !== undefined && !snippets.current(view.snippet.id)) throw new Error("This snippet is gone")
     if (!text.trim()) throw new Error("Type a name first")
     snippets.save(Object.assign({ title: text.trim() }, view.snippet))
     return { pop: true, toast: { style: "success", title: "Snippet saved" } }
@@ -108,17 +111,19 @@ Feature {
   function opened() { clipboardReader.cancel() }
   function fill(text, values, paste) {
     var window = snippets.host.windows.front
-    function done(clipboard) {
+    function done(clipboard, code) {
+      if (code !== 0) { snippets.host.toast("failure", "Could not read text from the clipboard"); return }
       var send = paste ? snippets.host.clipboard.paste : snippets.host.clipboard.copy
       send(Snippets.expand(text, {
         now: new Date(), values: values, clipboard: clipboard,
         clock: { "12h": "h:mm AP", "24h": "HH:mm" }[snippets.host.config.clockFormat] || Qt.locale().timeFormat(Locale.ShortFormat),
         formatDate: function(date, format) { return date.toLocaleString(Qt.locale(), format) }
       }), "", window)
+      if (!paste) snippets.host.hud("Copied to Clipboard")
     }
     clipboardReader.cancel()
-    if (text.indexOf("{clipboard") >= 0) clipboardReader.queue({ script: "timeout 2s wl-paste --no-newline --type text", done: done })
-    else done("")
+    if (Snippets.needsClipboard(text)) clipboardReader.queue({ script: "exec timeout 2s wl-paste --no-newline --type text", done: done })
+    else done("", 0)
   }
   Script { id: clipboardReader }
 
@@ -126,10 +131,15 @@ Feature {
   // every save of it comes back until the shell restarts.
   function draft(id) { return snippets.host.paths.runtime + "/snippet-" + id + ".txt" }
   property var drafts: []
+  function watching(id) { return snippets.drafts.find((d) => d.snippetId === id) }
   Process {
     id: writer
     property var snippet: null
     function edit(s) {
+      if (writer.running) throw new Error("Still opening the last snippet")
+      // Never replace the editor's only copy of an unsaved change.
+      var draft = snippets.watching(s.id)
+      if (draft && draft.unsaved) { draft.save(); s = snippets.current(s.id) }
       writer.snippet = s
       writer.command = ["bash", "-lc", 'umask 077; cat >"$1.part" && mv -- "$1.part" "$1" && { omarchy-launch-editor "$1" </dev/null &>/dev/null & }', "hatchway-snippet", snippets.draft(s.id)]
       writer.stdinEnabled = true
@@ -139,19 +149,33 @@ Feature {
       write(writer.snippet.text + "\n")
       writer.stdinEnabled = false
     }
-    onExited: if (snippets.drafts.indexOf(writer.snippet.id) < 0) snippets.drafts = snippets.drafts.concat([writer.snippet.id])
+    onExited: function(code) {
+      var id = writer.snippet.id
+      writer.snippet = null
+      if (code !== 0) { snippets.host.toast("failure", "Could not prepare the snippet for editing"); return }
+      if (snippets.current(id) && !snippets.watching(id)) snippets.drafts.push(watcher.createObject(snippets, { snippetId: id }))
+    }
   }
-  Instantiator {
-    model: snippets.drafts
+  // Keep existing watches alive. Recreating one reads the draft again, which
+  // could undo a more recent change to the store.
+  Component {
+    id: watcher
     FileView {
-      required property string modelData
-      path: snippets.draft(modelData)
+      required property string snippetId
+      property bool unsaved: false
+      path: snippets.draft(snippetId)
       watchChanges: true
       printErrors: false
       onFileChanged: reload()
       onLoaded: {
-        var s = snippets.current(modelData)
-        if (s && Snippets.edited(s.text, text()) !== s.text) snippets.save({ id: s.id, text: Snippets.edited(s.text, text()) })
+        try { save() } catch (e) { unsaved = true; snippets.host.toast("failure", e.message) }
+      }
+      function save() {
+        var s = snippets.current(snippetId)
+        if (!s) return
+        var next = Snippets.edited(s.text, text())
+        if (next !== s.text) snippets.save({ id: s.id, text: next })
+        unsaved = false
       }
     }
   }

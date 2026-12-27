@@ -8,6 +8,15 @@ const { spawnSync } = require("node:child_process")
 // that CI catches a broken listing without Omarchy installed.
 const root = path.join(__dirname, "..")
 
+test("the shell can find every plugin component through its qmldir", () => {
+  for (const folder of ["features", "services", "ui"]) {
+    const dir = path.join(root, folder)
+    const files = fs.readdirSync(dir).filter((name) => name.endsWith(".qml"))
+    const listed = fs.readFileSync(path.join(dir, "qmldir"), "utf8").match(/\S+\.qml\b/g)
+    assert.deepEqual(listed.sort(), files.sort(), folder)
+  }
+})
+
 test("the marketplace and the shell accept the plugin", () => {
   const manifest = JSON.parse(fs.readFileSync(root + "/manifest.json", "utf8"))
   assert.deepEqual([manifest.schemaVersion, manifest.id, manifest.name], [1, "starbay.hatchway", "Hatchway"])

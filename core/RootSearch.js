@@ -20,10 +20,9 @@ function command(def) {
 
 function decorate(candidate, ctx, deps) {
   var out = Object.assign({}, candidate)
-  var settings = (ctx.commands && ctx.commands[candidate.id]) || {}
-  var visits = (ctx.frecency && ctx.frecency[candidate.id]) || null
-  out.alias = settings.alias ? String(settings.alias).toLowerCase() : ""
-  out.favoriteOrder = typeof settings.favoriteOrder === "number" ? settings.favoriteOrder : null
+  var settings = ctx.commands?.[candidate.id], visits = ctx.frecency?.[candidate.id]
+  out.alias = settings?.alias ? String(settings.alias).toLowerCase() : ""
+  out.favoriteOrder = typeof settings?.favoriteOrder === "number" ? settings.favoriteOrder : null
   out.frecency = visits ? deps.Frecency.score(visits.anchor, ctx.nowMs / 1000) : 1
   out.openedAt = visits ? visits.openedAt : null
   out.searchTerms = visits && visits.searchTerms ? visits.searchTerms : []
@@ -34,8 +33,8 @@ function decorate(candidate, ctx, deps) {
 // Not turned off, and with a text a match. Asked first, because decorating
 // every candidate would take longer than the search.
 function isWanted(candidate, ctx, hits) {
-  var settings = (ctx.commands && ctx.commands[candidate.id]) || {}
-  return settings.enabled !== false && !!(!hits || hits[candidate.id] || settings.alias)
+  var settings = ctx.commands?.[candidate.id]
+  return settings?.enabled !== false && (!hits || hits[candidate.id] || settings?.alias)
 }
 
 function relativeTime(ms, nowMs) {
@@ -55,15 +54,12 @@ var FILTERS = [
   { id: "commands", title: "Commands" }
 ]
 
-function passesFilter(candidate, filter) {
-  if (!filter || filter === "all") return true
-  return (candidate.type === "application") === (filter === "applications")
-}
+function isApp(c) { return c.type === "application" }
+function isNotApp(c) { return !isApp(c) }
 
 // Before you type: what isn't hidden until then, and what you use.
 function isBrowsable(candidate, ctx) {
-  var settings = (ctx.commands && ctx.commands[candidate.id]) || {}
-  return candidate.browsable || typeof settings.favoriteOrder === "number" || !!(ctx.frecency && ctx.frecency[candidate.id])
+  return candidate.browsable || typeof ctx.commands?.[candidate.id]?.favoriteOrder === "number" || !!ctx.frecency?.[candidate.id]
     || (ctx.filter === "commands" && !candidate.menuId)
 }
 
@@ -72,16 +68,21 @@ function isBrowsable(candidate, ctx) {
 // hide while a filter is on.
 function rootSections(candidates, query, ctx, deps) {
   var q = String(query || "").trim(), filtered = ctx.filter && ctx.filter !== "all"
-  var hits = q ? deps.Matcher.hits(candidates, q) : null
-  var left = candidates.filter(function(c) { return isWanted(c, ctx, hits) && passesFilter(c, ctx.filter) && (q || isBrowsable(c, ctx)) })
-    .map(function(c) { return decorate(c, ctx, deps) })
+  var include = !filtered ? null : ctx.filter === "applications" ? isApp : isNotApp
+  var hits = q ? deps.Matcher.hits(candidates, q, false, include) : null
+  var left = []
+  for (var i = 0; i < candidates.length; i++) {
+    var c = candidates[i]
+    // An alias can match without a hit, so it must pass the filter too.
+    if (isWanted(c, ctx, hits) && (!include || include(c)) && (q || isBrowsable(c, ctx))) left.push(decorate(c, ctx, deps))
+  }
   function ranked(list) { return deps.Ranker.rank(list, q, { hits: hits, nowMs: ctx.nowMs }) }
-  function isApp(c) { return c.type === "application" }
   // Each takes what the ones before it left. What a row
   // is shows in its icon and in the title.
   function section(id, title, test, order) {
     var rows = order(left.filter(test))
-    left = left.filter(function(c) { return rows.indexOf(c) < 0 })
+    // The last section can have hundreds of apps. No need to find what remains.
+    if (id !== "apps") left = left.filter(function(c) { return rows.indexOf(c) < 0 })
     rows.forEach(function(c) { if (/^(Application|Command|Menu)$/.test(c.typeLabel)) c.typeLabel = "" })
     return { id: id, title: title, rows: rows }
   }
@@ -114,15 +115,13 @@ function isRisky(c) { return c.guess && c.kind === "omarchy-action" }
 function withoutSubtitles(list) { return list.map(function(c) { return Object.assign(c, { subtitle: "" }) }) }
 
 function submenuSections(candidates, menuId, query, ctx, deps) {
-  var prefix = "omarchy:" + menuId + "."
   var q = String(query || "").trim()
   var hits = q ? deps.Matcher.hits(candidates, q) : null
   var inside = []
   for (var i = 0; i < candidates.length; i++) {
-    var c = candidates[i]
-    if (c.id.indexOf(prefix) !== 0 || !isWanted(c, ctx, hits)) continue
-    var rest = c.id.slice(prefix.length)
-    if (!q && rest.indexOf(".") >= 0) continue
+    var c = candidates[i], path = c.menuPath
+    if (!path || (q ? path.indexOf(menuId) < 0 : path[path.length - 1] !== menuId)) continue
+    if (!isWanted(c, ctx, hits)) continue
     inside.push(decorate(c, ctx, deps))
   }
   if (!q) return inside.length ? [{ id: "menu", title: "", rows: withoutSubtitles(inside) }] : []
@@ -170,7 +169,8 @@ function reorderFavorites(commands, id, action) {
 // Index of the first required argument left empty, or -1.
 function missingArgument(defs, values) {
   for (var i = 0; i < (defs || []).length; i++) {
-    if (defs[i].required && !String((values && values[defs[i].name]) || "").trim()) return i
+    const name = defs[i].name
+    if (defs[i].required && !(values && Object.prototype.hasOwnProperty.call(values, name) && String(values[name] || "").trim())) return i
   }
   return -1
 }

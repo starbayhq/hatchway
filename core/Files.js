@@ -9,10 +9,18 @@ function words(query) { return query.toLowerCase().split(/\s+/).filter(Boolean) 
 
 function escapeRegex(text) { return text.replace(/[\\.\[\]{}()*+?^$|]/g, "\\$&") }
 
+// Only explicit folders. A blank entry in config.json must never become /.
+// Paths under home are relative so the user's name doesn't match a search.
+function searchFolders(scopes, home) {
+  return scopes.filter((path) => /^(\/|~(\/|$))/.test(path) && !path.includes("\n"))
+    .map((path) => shortPath(path, home).replace(/\/+$/, "").replace(/^~(?=\/|$)/, ".") || "/")
+}
+
 // What FileSearch's search script reads.
 function searchLines(query) {
   const all = words(query)
-  return [escapeRegex(all[all.length - 1]) + "[^/]*$"].concat(all).join("\n") + "\n"
+  const exact = "(^|/)" + escapeRegex(all.join(" ")) + "(\\.[^./]+)?$"
+  return [escapeRegex(all[all.length - 1]) + "[^/]*$", exact].concat(all).join("\n") + "\n"
 }
 
 // A query that is a path walks folders instead: {folder, name}, or null.
@@ -24,10 +32,15 @@ function pathQuery(query, home) {
   return { folder: q.slice(0, cut) || "/", name: q.slice(cut + 1).toLowerCase() }
 }
 
+// Match the typed prefix before limiting the list, even in a very large folder.
+function folderLines(path) {
+  return path.folder + "\n^" + (path.name ? escapeRegex(path.name) : "[^.]") + "\n"
+}
+
 // Lines of "modified<tab>size<tab>type<tab>path" as files. A path that isn't
 // absolute is in `folder`.
 function parse(output, folder) {
-  return output.split("\n").map((line) => line.match(/^([\d.]+)\t(\d+)\t([^\t]*)\t(.+)$/)).filter(Boolean).map((m) => {
+  return output.split("\n").map((line) => line.match(/^(-?[\d.]+)\t(\d+)\t([^\t]*)\t(.+)$/)).filter(Boolean).map((m) => {
     const path = (m[4].startsWith("/") ? m[4] : folder.replace(/\/$/, "") + "/" + m[4]).replace(/(.)\/+$/, "$1")
     return { path: path, name: path.slice(path.lastIndexOf("/") + 1) || "/", folder: m[3] === "d", modified: Math.round(m[1] * 1000), size: Number(m[2]) }
   })
@@ -133,5 +146,5 @@ function actionsFor(file) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { searchLines, pathQuery, parse, rank, inFolder, recentPaths, fileUri }
+  module.exports = { searchFolders, searchLines, pathQuery, folderLines, parse, rank, inFolder, recentPaths, fileUri }
 }

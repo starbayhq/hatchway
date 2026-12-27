@@ -36,6 +36,8 @@ type_text "fire"
 key ctrl+k
 check "Ctrl+K opens the action panel" '[.actionPanelOpen, (.panel.actions | length > 3)] | join(",")' true,true
 shot actions-1x
+type_text "é"
+check "a letter without a shortcut filters the panel" '[.view, .panel.filter] | join(",")' "root,é"
 key Escape
 check "Esc closes only the panel" '[.actionPanelOpen, .opened, .query] | join(",")' "false,true,fire"
 key Escape
@@ -54,5 +56,31 @@ request '{"op":"toggleOnly","filter":"applications"}' >/dev/null
 check "a second press closes" '.opened' false
 open_launcher
 check "the next opening lists everything" '[.rows[] | select(.rowKind == "item") | .itemId | startswith("app:")] | all' false
+
+echo "leaving search history"
+key Up
+check "Up recalls the last search" .query music
+key ctrl+comma Down
+check "Down moves in Settings after recalling a search" '.view == "settings" and .selectedIndex > ([.rows[].rowKind] | index("item"))' true
+
+key shift+Escape
+key $(state '[.rows[] | select(.rowKind == "item") | .itemId] | index("builtin:settings") | [range(.) | "Down"] | join(" ")')
+key Return
+check "Settings opens from the list" .view settings
+key Escape
+check "Back keeps the command selected after it moves into Suggestions" .selected.itemId builtin:settings
+
+echo "turning off the filter"
+key ctrl+p Down Return
+check "Applications hides commands" 'all(.rows[] | select(.rowKind == "item"); .itemId | startswith("app:"))' true
+key ctrl+comma
+type_text "filter button"
+key Return
+check "the filter button is off" .selected.typeLabel Off
+key Escape Escape
+type_text "2+2"
+check "returning from Settings also clears the hidden filter" .selected.rowKind calculator
+request '{"op":"toggleOnly","filter":"applications"}' >/dev/null
+check "the Applications shortcut still works" '[.rows[] | select(.itemId | startswith("app:"))] | length' 15
 
 exit $headless_fail

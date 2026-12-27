@@ -18,10 +18,29 @@ test("a quicklink takes a web address, a path or an app link, and only the first
   for (const text of ["", "hello", "~/{query}", "obsidian://open?vault={query}", "javascript:alert(1)", "data:text/html,x", "file:///etc/passwd"]) assert.ok(Web.parseTarget(text).error, text)
 })
 
+test("HTTP links need a host and a valid port before they can take Enter or be saved", () => {
+  for (const text of ["https://", "https:/docs", "http:///docs", "http://?q=1", "http://#top", "https://:80", "https://a b/",
+    "https://host:bad", "http://localhost:65536", "http://[::1]:90000", "localhost:65536?q=x"]) {
+    assert.equal(Web.parseAddress(text), null, text)
+    assert.ok(Web.parseTarget(text).error, text)
+  }
+  for (const text of ["https://intranet", "http://[::1]:8080/admin", "HTTPS://example.org:65535?q=a:b"]) {
+    assert.deepEqual(Web.parseAddress(text), { url: text, sure: true })
+    assert.deepEqual(Web.parseTarget(text), { link: text })
+  }
+})
+
+test("a query or fragment after a port still makes a web quicklink", () => {
+  assert.deepEqual(Web.parseTarget("localhost:3000?find={query}"), { link: "http://localhost:3000?find={query}" })
+  assert.deepEqual(Web.parseTarget("example.com:8443#section"), { link: "https://example.com:8443#section" })
+  assert.deepEqual(Web.parseTarget("tel:1234"), { link: "tel:1234" })
+})
+
 test("placeholders are asked for once each and filled in encoded", () => {
   assert.deepEqual(Web.placeholders("https://a.com/{repo}/{query}/{repo}"), ["repo", "query"])
   assert.equal(Web.fill("https://a.com/{a}?q={b}&{c}", { a: " x/y ", b: "1&2" }), "https://a.com/x%2Fy?q=1%262&")
   assert.equal(Web.fill("{a}", { a: "x" + "🔥".slice(0, 1) }), "x", "text cut in the middle of an emoji must not throw")
+  assert.equal(Web.fill("{constructor}/{toString}", { constructor: "my project" }), "my%20project/")
 })
 
 test("config.json picks the searches; unknown and repeated names are ignored", () => {

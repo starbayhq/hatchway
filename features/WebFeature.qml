@@ -45,7 +45,7 @@ Feature {
         var missing = RootSearch.missingArgument(candidate.arguments, values)
         if (missing >= 0) throw new Error("Type a " + candidate.arguments[missing].placeholder.toLowerCase() + " first")
         if (candidate.id === "builtin:create-quicklink") return web.create(values.name, values.link)
-        web.host.openTarget(candidate.arguments.length ? Web.fill(candidate.url, values) : candidate.url)
+        web.host.openTarget(web.target(candidate.arguments.length ? Web.fill(candidate.url, values) : candidate.url))
         return { close: true }
       case "copy-link":
         web.host.clipboard.copy(candidate.url)
@@ -108,7 +108,7 @@ Feature {
   readonly property var searches: web.engines.filter((e) => web.isOn(Web.searchCommand(e).id))
   // The quicklinks that also take the text there: only the three you use most,
   // since any of them does by its name and Tab.
-  readonly property var able: web.quicklinks.filter((q) => Web.takesText(q) && web.isOn("quicklink:" + q.id))
+  readonly property var able: web.quicklinks.filter((q) => Web.takesText(q) && !Web.parseTarget(q.link).error && web.isOn("quicklink:" + q.id))
   readonly property var takers: {
     var used = web.host.root.frecency.doc?.items || {}
     return web.able.map((q, at) => ({ link: q, at: at, used: used["quicklink:" + q.id]?.anchor || 0 }))
@@ -140,13 +140,14 @@ Feature {
 
   function perform(action, id, request) {
     var row = web.rowFor(id)
+    var target = row.id ? web.target(Web.fill(row.url, { [Web.placeholders(row.url)[0]]: request.query })) : web.target(row.url)
     if (id.startsWith("fallback:quicklink:")) web.host.root.recordVisit(id.slice("fallback:".length), "", request.query)
     else web.host.root.remember(request.query)
     if (action === "copy-link") {
       web.host.clipboard.copy(row.url)
       return { close: true, hud: "Copied to Clipboard" }
     }
-    web.host.browser.open(row.id ? Web.fill(row.url, { [Web.placeholders(row.url)[0]]: request.query }) : row.url)
+    web.host.browser.open(target)
     return { close: true }
   }
 

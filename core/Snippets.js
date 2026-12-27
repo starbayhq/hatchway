@@ -19,6 +19,14 @@ function replace(text, fill) {
   })
 }
 
+// A literal such as {clipboard offset=1} needs no clipboard access.
+function needsClipboard(text) {
+  if (!text.includes("{clipboard")) return false
+  var needed = false
+  replace(text, function(keyword) { if (keyword === "clipboard") needed = true; return "" })
+  return needed
+}
+
 // What to ask for, as argument pills: each name once, and only one with a
 // default can be left empty.
 function argumentsOf(text) {
@@ -77,11 +85,20 @@ function candidate(snippet) {
 // The most used first; while searching, those with the words in their name
 // before those with them in the text. `list` is decorated candidates.
 function sections(list, query) {
-  var words = String(query || "").trim().toLowerCase().split(/\s+/)
-  function has(text) { return words.every(function(w) { return text.toLowerCase().indexOf(w) >= 0 }) }
-  function distance(c) { return has(c.title) ? 0 : has(c.title + " " + c.snippet.text) ? 1 : 2 }
-  var rows = list.filter(function(c) { return distance(c) < 2 })
-    .sort(function(a, b) { return distance(a) - distance(b) || b.frecency - a.frecency || a.title.localeCompare(b.title) })
+  var words = String(query || "").trim().toLowerCase().split(/\s+/), matches = []
+  // A long snippet only needs to be read once, even when many results tie.
+  list.forEach(function(c) {
+    var title = c.title.toLowerCase(), body
+    for (var i = 0; i < words.length; i++) {
+      if (title.indexOf(words[i]) >= 0) continue
+      if (body === undefined) body = c.snippet.text.toLowerCase()
+      if (body.indexOf(words[i]) < 0) return
+    }
+    matches.push({ row: c, distance: body === undefined ? 0 : 1 })
+  })
+  var rows = matches.sort(function(a, b) {
+    return a.distance - b.distance || b.row.frecency - a.row.frecency || a.row.title.localeCompare(b.row.title)
+  }).map(function(m) { return m.row })
   return rows.length ? [{ id: "snippets", title: "", rows: rows }] : []
 }
 
@@ -97,6 +114,6 @@ function actionsFor(appName) {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    GLYPH: GLYPH, argumentsOf: argumentsOf, expand: expand, edited: edited, candidate: candidate, sections: sections, actionsFor: actionsFor
+    GLYPH: GLYPH, needsClipboard: needsClipboard, argumentsOf: argumentsOf, expand: expand, edited: edited, candidate: candidate, sections: sections, actionsFor: actionsFor
   }
 }

@@ -134,12 +134,14 @@ Feature {
     id: store
     host: calculator.host
     document: "calculator"
+    onReloaded: calculator.host.rowsChanged("calculator-history")
     // Later, since `history` doesn't have it yet.
     onLoadedChanged: Qt.callLater(calculator.prune)
   }
 
   CalculatorData {
     id: data
+    engine: Calculator
     cacheDir: calculator.host.directoriesReady ? calculator.host.paths.cache : ""
     ratesEnabled: calculator.host.config.currencyRates
     open: calculator.host.launcherOpen

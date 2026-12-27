@@ -42,7 +42,7 @@ function parse(text, path) {
   if (h.schemaVersion !== "1") return { error: "needs @raycast.schemaVersion 1" }
   if (!h.title) return { error: "needs @raycast.title" }
   var mode = MODES[h.mode]
-  if (!mode) return { error: "needs @raycast.mode (fullOutput, compact, silent or inline)" }
+  if (typeof mode !== "string") return { error: "needs @raycast.mode (fullOutput, compact, silent or inline)" }
   var refresh = refreshTime(h.refreshTime)
   if (mode === "inline" && !refresh) mode = "compact"
 
@@ -53,6 +53,7 @@ function parse(text, path) {
       if (!raw) continue
       var a
       try { a = JSON.parse(raw) } catch (e) { return { error: "argument" + n + " is not JSON" } }
+      if (!a || typeof a !== "object" || Array.isArray(a)) return { error: "argument" + n + " needs a JSON object" }
       var type = a.type || "text"
       if (["text", "password", "dropdown"].indexOf(type) < 0) return { error: "argument" + n + " has unknown type " + type }
       var options = []
@@ -62,7 +63,7 @@ function parse(text, path) {
         if (!options.length) return { error: "argument" + n + " dropdown has no data" }
       }
       args.push({
-        name: "argument" + n, type: type, placeholder: String(a.placeholder || "Argument " + n),
+        name: "argument" + n, position: n, type: type, placeholder: String(a.placeholder || "Argument " + n),
         required: a.optional !== true, percentEncoded: a.percentEncoded === true, options: options
       })
     }
@@ -101,7 +102,7 @@ function candidate(cmd, line) {
     type: "command",
     kind: "script",
     title: cmd.title,
-    subtitle: line || (cmd.packageName === "Script Commands" ? "" : cmd.packageName),   // the label says that
+    subtitle: (cmd.mode === "inline" && line) || (cmd.packageName === "Script Commands" ? "" : cmd.packageName),
     keywords: [cmd.packageName].concat(cmd.description ? [cmd.description] : []),
     typeLabel: "Script Command",
     glyph: glyphFor(cmd.icon),
@@ -123,6 +124,7 @@ function argv(cmd, values) {
     if (!v && def.required) return { error: "Type a " + def.placeholder.toLowerCase() + " first", index: i }
     if (v && def.type === "dropdown" && !def.options.some(function(o) { return o.value === v }))
       return { error: v + " is not a " + def.placeholder.toLowerCase() + " option", index: i }
+    while (out.length < def.position - 1) out.push("")
     out.push(def.percentEncoded ? encodeURIComponent(v) : v)
   }
   return { argv: out }

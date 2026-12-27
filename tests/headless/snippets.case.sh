@@ -1,6 +1,18 @@
 #!/bin/bash
 # Snippets: one is created, found, and pasted with its placeholders filled in.
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
+before_launch() {
+  cat >"$HEADLESS_DIR/fakebin/wl-paste" <<'SH'
+#!/bin/bash
+if [[ $* == "--no-newline --type text" && -e $HEADLESS_DIR/delay ]]; then
+  touch "$HEADLESS_DIR/reading"
+  while [[ -e $HEADLESS_DIR/delay ]]; do sleep 0.01; done
+  if [[ -e $HEADLESS_DIR/fail ]]; then printf 'partial'; exit 1; fi
+fi
+exec /usr/bin/wl-paste "$@"
+SH
+  chmod +x "$HEADLESS_DIR/fakebin/wl-paste"
+}
 start_session 1280x800 1
 
 open_launcher
@@ -47,5 +59,74 @@ chmod u+w "$db"
 key Return
 check "when it can be, it is" .toast.title "Snippet saved"
 check_output "really" Hello jq -r '.snippets[0].title' "$db/snippets.json"
+
+echo "a late or failed clipboard read"
+printf 'original' | set_clipboard
+background_text clear >/dev/null
+for outcome in "reopening" "a failed read"; do
+  open_view builtin:search-snippets
+  key Return
+  type_text Ada
+  rm -f "$HEADLESS_DIR/reading"
+  touch "$HEADLESS_DIR/delay"
+  key Return
+  check_output "the placeholder asks for the clipboard" "" test -f "$HEADLESS_DIR/reading"
+  if [[ $outcome == reopening ]]; then open_launcher; else touch "$HEADLESS_DIR/fail"; fi
+  rm -f "$HEADLESS_DIR/delay"
+  sleep 0.25
+  check_output "$outcome preserves the clipboard" original get_clipboard
+  check_background "$outcome pastes nothing" ""
+  close_launcher
+done
+open_view builtin:search-snippets
+key Return
+type_text "Ada"
+key ctrl+Return
+check_output "Ctrl+Enter copies the full snippet after a retry" "Dear Ada, re: original" get_clipboard
+check_output "the reader and writer release both copies" true request '{"op":"scriptsIdle"}'
+
+echo "two drafts in the editor"
+id=$(jq -r '.snippets[0].id' "$db/snippets.json")
+draft=$HEADLESS_DIR/run/hatchway/snippet-$id.txt
+open_view builtin:search-snippets
+key ctrl+e
+check_output "the editor gets a private file" 600 stat -c %a "$draft"
+printf 'one\ntwo\n' >"$draft.new" && mv "$draft.new" "$draft"
+check_output "saving from the editor keeps multiple lines" $'one\ntwo' jq -r '.snippets[0].text' "$db/snippets.json"
+check_output "the draft writer releases the original text" true request '{"op":"draftReleased"}'
+jq '.snippets[0].text = "newer" | .snippets += [{id:"second", title:"Second", text:"other"}]' "$db/snippets.json" >"$db/new" && mv "$db/new" "$db/snippets.json"
+open_view builtin:search-snippets
+type_text "second"
+check "the store was reloaded" .selected.title Second
+key ctrl+e
+check_output "the second draft opens" other cat "$HEADLESS_DIR/run/hatchway/snippet-second.txt"
+sleep 0.15
+check_output "the first draft did not overwrite the newer text" newer jq -r '.snippets[0].text' "$db/snippets.json"
+
+echo "the editor saves while the store is unwritable"
+open_view builtin:search-snippets
+type_text "hello"
+check "the first snippet is selected" .selected.title Hello
+chmod a-w "$db"
+printf 'unsaved edit\n' >"$draft"
+check "an editor save failure is reported" .toast.title "Could not save snippets.json"
+chmod u+w "$db"
+key ctrl+e
+check_output "reopening retries the save" "unsaved edit" jq -r '.snippets[0].text' "$db/snippets.json"
+check_output "the editor keeps the new text" "unsaved edit" cat "$draft"
+
+echo "a snippet disappears during a rename"
+open_view builtin:search-snippets
+type_text "hello"
+key ctrl+k
+type_text "rename"
+key Return ctrl+a
+type_text "New name"
+check "a rename is in progress" .view snippet
+call rootSearch.performAction "{\"id\":\"snippet:$id\",\"action\":\"delete-entry\"}" >/dev/null
+check_output "the snippet was deleted" 1 jq '.snippets | length' "$db/snippets.json"
+key Return
+check "an old rename cannot recreate it" .toast.title "This snippet is gone"
+check_output "no incomplete row was saved" 1 jq '.snippets | length' "$db/snippets.json"
 
 exit $headless_fail

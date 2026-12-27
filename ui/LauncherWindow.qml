@@ -84,22 +84,35 @@ PanelWindow {
   WlrLayershell.layer: WlrLayer.Overlay
   WlrLayershell.keyboardFocus: window.shown && !window.releasing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-  // The "hatchway" submap (hatchway.lua) lets Super+J/K past Hyprland's binds
-  // while the launcher is open. Hyprland stays in a submap when the shell that
-  // asked for it goes away, so every way out leaves it: closing, a reload, a
-  // crash (on the next start) and losing the monitor the launcher is on.
+  // A sleeping output can leave us without the keyboard. A stale monitor
+  // scale can give us the keyboard without ever showing the card.
+  readonly property bool ownsSubmap: window.usingHyprland && window.shown && !window.releasing
+    && window.hasKeyboard && window.contentRevealed
+  onOwnsSubmapChanged: {
+    if (window.ownsSubmap) focusTimeout.stop()
+    window.setSubmap(window.ownsSubmap ? "hatchway" : "reset")
+  }
+  Timer {
+    id: focusTimeout
+    interval: 500
+    onTriggered: if (window.shown && !window.ownsSubmap) window.dismissRequested()
+  }
+  // Hyprland keeps a submap even if the shell that requested it crashes.
   function setSubmap(name) { if (window.usingHyprland) Hyprland.dispatch('hl.dsp.submap("' + name + '")') }
   Component.onCompleted: {
     window.mapOnFocusedScreen()
     if (!window.shown) window.setSubmap("reset")
   }
-  Component.onDestruction: if (window.shown) window.setSubmap("reset")
+  Component.onDestruction: if (window.ownsSubmap) window.setSubmap("reset")
   onShownChanged: {
-    window.setSubmap(window.shown ? "hatchway" : "reset")
     if (window.shown) {
+      if (window.usingHyprland) focusTimeout.restart()
       window.mapOnFocusedScreen()
+      // The first scale change can predate Hyprland's monitor list.
+      if (!window.scaleReady) Hyprland.refreshMonitors()
       glassToggle.reload()
     } else {
+      focusTimeout.stop()
       window.releasing = window.hasKeyboard
       arrive.complete()
     }
@@ -115,15 +128,14 @@ PanelWindow {
   // sizes jumping as the real scale landed.
   readonly property var targetMonitor: window.usingHyprland && window.screen
     ? Hyprland.monitors.values.find(function(monitor) { return monitor.name === window.screen.name }) : null
+  // Qt keeps devicePixelRatio at 1 on an output scaled below 1.
+  readonly property bool scaleReady: !window.usingHyprland || (!!window.targetMonitor
+    && Math.round(window.devicePixelRatio * 120) === Math.round(Math.max(1, window.targetMonitor.scale) * 120))
   readonly property bool contentReady: window.shown && !window.releasing && !!window.screen
-    && (!window.usingHyprland || !!window.targetMonitor)
-    && window.width === window.screen.width && window.height === window.screen.height
-    // Qt keeps devicePixelRatio at 1 on an output scaled below 1 (0.8 here), so
-    // the plain comparison never held there and the card stayed invisible.
-    && (!window.usingHyprland
-        || Math.round(window.devicePixelRatio * 120) === Math.round(Math.max(1, window.targetMonitor.scale) * 120))
+    && window.scaleReady && window.width === window.screen.width && window.height === window.screen.height
   property bool contentRevealed: false
   onContentReadyChanged: {
+    if (window.contentRevealed && window.shown && window.usingHyprland) focusTimeout.restart()
     window.contentRevealed = false
     // Size and scale arrive while Qt is still updating the window; reveal once
     // its layout has caught up.
@@ -186,7 +198,6 @@ PanelWindow {
   readonly property int footerHeight: Look.px(42)
   // Popups stay inside the card, whatever its size and the zoom.
   function popupWidth(wanted) { return Math.min(Look.px(wanted), header.width - Look.px(20)) }
-  readonly property int popupHeight: window.fullHeight - window.footerHeight - Look.px(16)
 
   // Going into a view brings its rows in from the right, going back from the
   // left. Only what is already on screen moves: opening the launcher, straight
@@ -271,6 +282,10 @@ PanelWindow {
         // most of what opening the picker costs (~100 ms); build only visible lines.
         cacheBuffer: session.grid ? 0 : 320
         boundsBehavior: Flickable.StopAtBounds
+        // After a resize, Enter should still act on a visible row.
+        onHeightChanged: if (session.shown) Qt.callLater(function() {
+          if (list.visible && session.selectedIndex >= 0) list.positionViewAtIndex(session.selectedIndex, ListView.Contain)
+        })
 
         delegate: ResultRow {
           id: row
@@ -307,7 +322,7 @@ PanelWindow {
         anchors.fill: parent
         visible: !!session.emptyInfo
         info: session.emptyInfo
-        onActivated: session.performEmpty()
+        onActivated: if (!session.dismissPopup()) session.performEmpty()
       }
     }
 
@@ -351,7 +366,7 @@ PanelWindow {
         actions: parent.actions
         placeholder: parent.placeholder
         emptyText: parent.emptyText
-        maximumHeight: window.popupHeight
+        maximumHeight: window.fullHeight - (parent.kind === "filter" ? window.headerHeight : window.footerHeight) - Look.px(16)
       }
     }
 

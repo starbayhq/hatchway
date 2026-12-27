@@ -72,7 +72,10 @@ function categorize(copy) {
   return colorHex(text) ? ["color"] : ["text"]
 }
 
-function kindOf(entry) { return KINDS[entry.categories[entry.categories.length - 1]] }
+function kindOf(entry) {
+  const kind = entry.categories[entry.categories.length - 1]
+  return KINDS.hasOwnProperty(kind) ? KINDS[kind] : KINDS.text
+}
 function isPinned(entry) { return typeof entry.pinned === "number" }
 
 // Adds a copy, or bumps the entry with the same hash (count, time, source).
@@ -83,9 +86,11 @@ function add(entries, copy, nowMs, ours) {
   if (copy.path && copy.mime === "text/uri-list") copy.text = copy.text.replace(/[^\n]*$/, "")
   const old = entries.find((e) => e.hash === copy.hash && !e.deletedAt)
   const entry = Object.assign({}, old || {
-    id: copy.hash, type: copy.type, hash: copy.hash, bytes: copy.bytes,
-    source: copy.source, copyCount: 1, createdAt: nowMs, pinned: null, path: copy.path
-  }, { updatedAt: nowMs, mime: copy.mime, text: copy.text, categories: categorize(copy) })
+    id: copy.hash, hash: copy.hash, source: copy.source, copyCount: 1, createdAt: nowMs, pinned: null
+  }, {
+    updatedAt: nowMs, type: copy.type, bytes: copy.bytes, path: copy.path,
+    mime: copy.mime, text: copy.text, categories: categorize(copy)
+  })
   if (old && !ours) {
     entry.copyCount++
     entry.source = copy.source || old.source
@@ -99,16 +104,30 @@ function setDeleted(entries, id, deletedAt) {
   return entries.map((e) => (e.id === id ? Object.assign({}, e, { deletedAt: deletedAt }) : e))
 }
 
+function nextDeletion(entries) {
+  let at = Infinity
+  for (let i = 0; i < entries.length; i++) {
+    const time = entries[i].deletedAt
+    if (time && time < at) at = time
+  }
+  return at + UNDO_MS
+}
+
 // Drops deleted entries, and unpinned ones older than the retention and past
 // MAX_ENTRIES. Pinned entries are kept.
-function prune(entries, nowMs, duration) {
+function prune(entries, nowMs, duration, restoreId) {
   const oldest = nowMs - DURATIONS[duration] * DAY, kept = [], removed = []
   let unpinned = 0
   entries.forEach((e) => {
-    const keep = e.deletedAt ? nowMs - e.deletedAt < UNDO_MS : isPinned(e) || (e.updatedAt >= oldest && unpinned++ < MAX_ENTRIES)
+    const recent = e.updatedAt >= oldest || e.restoredAt >= oldest
+    const keep = e.deletedAt ? nowMs - e.deletedAt < UNDO_MS : isPinned(e) || (recent && unpinned++ < MAX_ENTRIES)
     if (keep) kept.push(e)
     else removed.push(e)
   })
+  // Undo and unpin can bring back a copy older than the time or count limit.
+  // Give only that copy a fresh place without changing when it was copied.
+  const lost = restoreId && removed.find((e) => e.id === restoreId && !e.deletedAt)
+  if (lost) return prune([Object.assign({}, lost, { restoredAt: nowMs }), ...entries.filter((e) => e !== lost)], nowMs, duration)
   return { entries: kept, removed: removed }
 }
 
@@ -120,37 +139,65 @@ function orphanedPaths(before, after) {
 
 function title(entry) {
   if (entry.type === "image") return "Image"
-  const files = filePaths(entry.text)
-  // Of a long list we have only the start.
-  if (files.length > 1) return entry.path ? "Files" : files.length + " Files"
-  if (files.length) return files[0].split("/").pop() || files[0]
+  // The copy was classified on arrival. A list title only needs a count,
+  // so don't decode every file name again for every key the user types.
+  if (entry.categories.includes("file")) {
+    const text = entry.text.trim()
+    if (text.includes("\n")) return entry.path ? "Files" : text.split(/\n\s*/).length + " Files"
+    const path = filePaths(text)[0]
+    if (path) return path.split("/").pop() || path
+  }
   const line = entry.text.slice(0, 400).replace(/\s+/g, " ").trim()
   return line.length > 200 ? line.slice(0, 200) + "…" : line || "Text"
 }
 
 // `needle` is a RegExp, or null for no search. Lowering the case of every text
 // would take several times as long.
-function matches(entry, needle, filter) {
+function matches(entry, needle, filter, tail) {
   if (filter !== "all" && !entry.categories.includes(filter)) return false
-  const text = entry.type === "image" ? "image" : entry.text.slice(0, SEARCH_LIMIT)
-  return !needle || needle.test(text + " " + (entry.source?.name || ""))
+  if (!needle) return true
+  // Even a full-length slice makes a copy in QML.
+  let text = entry.type === "image" ? "image" : entry.text
+  if (text.length > SEARCH_LIMIT) text = text.slice(0, SEARCH_LIMIT)
+  if (needle.test(text)) return true
+  const name = entry.source?.name
+  // A phrase can span the space before the app name. Only the end of
+  // the copy can be part of that match.
+  return !!name && needle.test(tail ? text.slice(-tail) + " " + name : name)
 }
 
 // Pinned (in pin order), then Today, Yesterday and Earlier by last copy.
 // `ago` words a time, like "5 min ago".
-function sections(entries, query, filter, nowMs, ago) {
+function sections(entries, query, filter, nowMs, ago, cache) {
   const words = query.trim(), today = new Date(nowMs).setHours(0, 0, 0, 0)
+  const tail = words.includes(" ") ? words.length - 1 : 0
   const needle = words ? new RegExp(words.replace(/[\\.\[\]{}()*+?^$|]/g, "\\$&"), "i") : null
+  // A longer literal search can only narrow the previous result. Group
+  // afresh every time so the day and the relative times can still change.
+  if (cache?.entries !== entries) cache = null
+  const last = cache?.last
+  const prior = last && last.filter === filter && words.startsWith(last.words) ? last.found : null
+  const found = cache && words ? [] : null
   const groups = { Pinned: [], Today: [], Yesterday: [], Earlier: [] }
-  entries.filter((e) => !e.deletedAt && matches(e, needle, filter)).forEach((e) => {
-    groups[isPinned(e) ? "Pinned" : e.updatedAt >= today ? "Today" : e.updatedAt >= today - DAY ? "Yesterday" : "Earlier"].push(e)
-  })
-  groups.Pinned.sort((a, b) => a.pinned - b.pinned)
+  for (let i = 0, n = prior ? prior.length : entries.length; i < n; i++) {
+    const index = prior ? prior[i] : i, e = entries[index]
+    if (e.deletedAt || !matches(e, needle, filter, tail)) continue
+    if (found) found.push(index)
+    groups[isPinned(e) ? "Pinned" : e.updatedAt >= today ? "Today" : e.updatedAt >= today - DAY ? "Yesterday" : "Earlier"].push(index)
+  }
+  if (cache) cache.last = found ? { words, filter, found } : null
+  groups.Pinned.sort((a, b) => entries[a].pinned - entries[b].pinned)
+  function row(index) {
+    const e = entries[index]
+    let label = cache?.titles[index]
+    if (!label) {
+      label = title(e)
+      if (cache) cache.titles[index] = label
+    }
+    return { id: "clipboard:" + e.id, title: label, typeLabel: ago(e.updatedAt, nowMs), glyph: kindOf(e).glyph, pinned: isPinned(e) }
+  }
   return Object.keys(groups).filter((name) => groups[name].length).map((name) => ({
-    id: "clipboard-" + name.toLowerCase(), title: name,
-    rows: groups[name].map((e) => ({
-      id: "clipboard:" + e.id, title: title(e), typeLabel: ago(e.updatedAt, nowMs), glyph: kindOf(e).glyph, pinned: isPinned(e)
-    }))
+    id: "clipboard-" + name.toLowerCase(), title: name, rows: groups[name].map(row)
   }))
 }
 
@@ -224,5 +271,5 @@ function isDisabledSource(source, disabled) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { MAX_ENTRIES, FILTERS, filePaths, colorHex, categorize, add, setDeleted, prune, orphanedPaths, sections, detail, actionsFor, setPinned, isDisabledSource }
+  module.exports = { MAX_ENTRIES, FILTERS, filePaths, colorHex, categorize, add, setDeleted, nextDeletion, prune, orphanedPaths, sections, detail, actionsFor, setPinned, isDisabledSource }
 }

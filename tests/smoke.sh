@@ -28,13 +28,23 @@ count=$($cli call system.info | jq -r '.data.candidates // 0')
 echo "toggle latency (show -> keyboard taken, hide -> given back; budget 100 ms)"
 ki() { hyprctl repl "for _, l in ipairs(hl.get_layers()) do if l.namespace == 'hatchway' then return l.keyboard_interactivity or l.interactivity end end return -1" 2>/dev/null; }
 until_ki() { local deadline=$(( $(date +%s%N) + 1000000000 )); until [[ $(ki) == "$1" ]]; do (( $(date +%s%N) < deadline )) || return 1; done; }
-$cli hide; sleep 0.3
-[[ $(ki) == 0 ]] && pass "surface mapped without the keyboard before show" || bad "expected a mapped, non-interactive launcher"
+if ! hyprctl -j monitors | jq -e 'any(.[]; .focused and .dpmsStatus == true)' >/dev/null; then
+  bad "toggle latency requires an awake, focused display"
+  exit 1
+fi
+[[ $(omarchy-shell hatchway isOpen) == false ]] || { bad "close Hatchway before testing"; exit 1; }
+[[ $(ki) == 0 ]] || { bad "expected a mapped, non-interactive launcher"; exit 1; }
+pass "surface mapped without the keyboard before show"
+# A failed show can still have entered the Hatchway submap. Always close
+# the launcher we opened, including on interruption.
+trap 'exit 1' INT TERM HUP
 worst=0
 for i in 1 2 3 4 5; do
-  t0=$(date +%s%N); $cli show; until_ki 1 || { bad "run $i: launcher never took the keyboard"; continue; }
+  trap '$cli hide' EXIT
+  t0=$(date +%s%N); $cli show && until_ki 1 || { bad "run $i: launcher never took the keyboard"; exit 1; }
   show_ms=$(( ($(date +%s%N) - t0) / 1000000 )); sleep 0.3
-  t1=$(date +%s%N); $cli hide; until_ki 0 || { bad "run $i: launcher kept the keyboard"; continue; }
+  t1=$(date +%s%N); $cli hide && until_ki 0 || { bad "run $i: launcher kept the keyboard"; exit 1; }
+  trap - EXIT
   hide_ms=$(( ($(date +%s%N) - t1) / 1000000 )); sleep 0.3
   printf '        run %d: show %3d ms, hide %3d ms\n' "$i" "$show_ms" "$hide_ms"
   (( show_ms > worst )) && worst=$show_ms

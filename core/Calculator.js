@@ -68,9 +68,10 @@ var PREFIXES = { "": ["", 1], P: ["peta", 1e15], T: ["tera", 1e12], G: ["giga", 
 // Rows of [factor, symbols, names, prefixes]: names are the singular, the
 // plural, then other spellings.
 function units(dims, rows, spelled) {
+  const powers = dimensions(dims)
   rows.forEach((row) => {
     (row[3] ? " " + row[3] : "").split(" ").forEach((p) => {
-      define(dimensions(dims), row[0] * PREFIXES[p][1], row[1].split(", ").map((s) => p + s), spellings(row[2]).map((n) => PREFIXES[p][0] + n), spelled)
+      define(powers, row[0] * PREFIXES[p][1], row[1].split(", ").map((s) => p + s), spellings(row[2]).map((n) => PREFIXES[p][0] + n), spelled)
     })
   })
 }
@@ -167,9 +168,10 @@ var CURRENCIES = table({
 var CURRENCY_SIGNS = table({ "$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR", "₩": "KRW", "₺": "TRY", "₪": "ILS" })
 var NO_DECIMALS = setOf("JPY KRW HUF ISK IDR BIF CLP DJF GNF KMF PYG RWF UGX VND VUV XAF XOF XPF")
 var THREE_DECIMALS = setOf("BHD IQD JOD KWD LYD OMR TND")
+var MONEY_DIMENSIONS = dimensions("C")
 Object.keys(CURRENCIES).forEach((code) => {
   const names = spellings(CURRENCIES[code])
-  Object.assign(define(dimensions("C"), 1, [code], names.concat(code)), { currency: code, name: names[0] + " (" + code + ")", decimals: NO_DECIMALS[code] ? 0 : THREE_DECIMALS[code] ? 3 : 2 })
+  Object.assign(define(MONEY_DIMENSIONS, 1, [code], names.concat(code)), { currency: code, name: names[0] + " (" + code + ")", decimals: NO_DECIMALS[code] ? 0 : THREE_DECIMALS[code] ? 3 : 2 })
 })
 Object.keys(CURRENCY_SIGNS).forEach((sign) => { UNITS[CURRENCY_SIGNS[sign]].sign = sign })
 
@@ -207,7 +209,7 @@ var FUNCTIONS = table({
   sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, exp: Math.exp, ln: Math.log, log10: Math.log10, log2: Math.log2,
   log: (x, base) => base === undefined ? Math.log10(x) : Math.log(x) / Math.log(base),
   floor: Math.floor, ceil: Math.ceil, trunc: Math.trunc, sign: Math.sign,
-  round: (x, places) => { const f = Math.pow(10, places || 0); return Math.round(x * f) / f },
+  round: round,
   sin: Math.sin, cos: Math.cos, tan: Math.tan, sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
   asin: Math.asin, acos: Math.acos, atan: Math.atan, arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan,
   min: Math.min, max: Math.max, pow: Math.pow, hypot: Math.hypot
@@ -351,7 +353,7 @@ function lex(text) {
 // hasTime, every: the unit after which it comes round again, as "friday" and
 // "3pm" do}. A date's n is NaN, so a sum that makes no sense of one has no
 // answer. `lone`: a unit without an amount, like the kg in "kg to lb".
-function amount(n, unit) { return { n: n, unit: unit || null } }
+function amount(n, unit) { need(isFinite(n)); return { n: n, unit: unit || null } }
 function percent(n) { return { n: n, unit: null, pct: true } }
 function date(ms, hasTime, every) {
   need(Math.abs(ms) <= 8.64e15 - DAY)     // where JS dates end, with room for zones
@@ -453,8 +455,11 @@ function add(a, b, sign) {
 
 function modulo(a, b) {
   did()
-  const by = a.unit && b.unit ? convert(b, a.unit).n : b.n, rest = ((a.n % by) + by) % by
-  return amount(Math.abs(rest - by) < 1e-12 * Math.abs(by) ? 0 : rest, a.unit)     // 0.3 mod 0.1
+  const by = a.unit && b.unit ? convert(b, a.unit).n : b.n, rest = a.n % by
+  // A whole number of steps can leave a trace at either end of the interval.
+  const noise = Math.min(Number.EPSILON * Math.abs(a.n), 1e-12 * Math.abs(by))
+  if (Math.min(Math.abs(rest), Math.abs(by) - Math.abs(rest)) <= noise) return amount(0, a.unit)
+  return amount((rest < 0) !== (by < 0) ? rest + by : rest, a.unit)
 }
 
 function factorial(n) {
@@ -490,7 +495,7 @@ function midnight(days) { const t = now(); return new Date(t.getFullYear(), t.ge
 function daysAway(ms) { return Math.round((new Date(ms).setHours(0, 0, 0, 0) - midnight(0)) / DAY) }
 function onDay(year, month, day, every) {
   const t = new Date(year, month, day)
-  need(t.getMonth() === month && t.getDate() === day)
+  need(t.getFullYear() === year && t.getMonth() === month && t.getDate() === day)
   return date(t.getTime(), false, every)
 }
 function isTime(unit) { return !!unit && sameDimensions(unit.dims, UNITS.s.dims) }
@@ -514,8 +519,9 @@ function shift(from, duration, sign) {
 }
 
 // Whole days between dates; with a time of day, the largest unit that fits.
-function between(from, to) {
+function between(from, to, elapsed) {
   did("date")
+  if (elapsed) return amount((to.ms - from.ms) / 1000, UNITS.s)
   if (!from.hasTime && !to.hasTime) return amount(Math.round((to.ms - from.ms) / DAY), UNITS.d)
   const seconds = (to.ms - from.ms) / 1000
   return convert(amount(seconds, UNITS.s), [UNITS.yr, UNITS.d, UNITS.h, UNITS.min].find((u) => Math.abs(seconds) >= u.factor) || UNITS.s)
@@ -618,6 +624,19 @@ function statement() {
   return takeFrom(CONVERTS) ? target(value) : value
 }
 
+// In "between … and Friday", Friday is relative to the first date.
+function nextOccurrence(from, end) {
+  if (!end.every) return end
+  const start = new Date(from.ms), t = new Date(end.ms)
+  if (end.every === UNITS.yr) t.setFullYear(start.getFullYear())
+  else {
+    const days = end.every === UNITS.wk ? (t.getDay() - start.getDay() + 7) % 7 : 0
+    t.setFullYear(start.getFullYear(), start.getMonth(), start.getDate() + days)
+  }
+  const next = date(t.getTime(), end.hasTime)
+  return next.ms < from.ms ? shift(next, amount(1, end.every), 1) : next
+}
+
 // "days until christmas", "how many weeks since 2020-01-01", "days between
 // 25 dec and 5 jan"
 function daysUntil() {
@@ -629,7 +648,7 @@ function daysUntil() {
     need(isDate(from) && (take("and") || take("to")))
     const to = sum()
     need(isDate(to))
-    return convert(between(from, to.every && to.ms < from.ms ? shift(to, amount(1, to.every), 1) : to), unit)
+    return convert(between(from, nextOccurrence(from, to), unit.factor < 86400), unit)
   }
   if (!way) {
     at = start
@@ -639,8 +658,9 @@ function daysUntil() {
   need(isDate(end))
   did("date")
   // "5 jan" and "6am" are the next ones, after "since" the last ones.
-  if (end.every && way * (end.ms - (end.hasTime ? env.nowMs : midnight(0))) < 0) end = shift(end, amount(1, end.every), way)
-  const ms = end.hasTime || unit.factor < 86400 ? end.ms - env.nowMs : daysAway(end.ms) * DAY
+  const timed = end.hasTime || unit.factor < 86400
+  if (end.every && way * (end.ms - (timed ? env.nowMs : midnight(0))) < 0) end = shift(end, amount(1, end.every), way)
+  const ms = timed ? end.ms - env.nowMs : daysAway(end.ms) * DAY
   return amount(way * ms / 1000 / unit.factor, unit)
 }
 
@@ -792,7 +812,7 @@ function timestamp() {
   const words = unixWords(), unix = is("unix")
   if (!words) return null
   at += words
-  if (words === 1 && peek().negates && take("-")) return fromUnix(-tokens[at++].n)
+  if (peek().negates && take("-")) return fromUnix(-tokens[at++].n)
   if (isNumber() && !peek().based) return fromUnix(tokens[at++].n)
   need(unix && (take("now") || words === 2))
   return toUnix(env.nowMs)
@@ -883,19 +903,29 @@ function dayName(weekday, day, month) { return WEEKDAYS[weekday] + ", " + day + 
 function titled(text) { return text.replace(/(^|\s)([a-z])/g, (_, space, letter) => space + letter.toUpperCase()) }
 function caption(unit, n) { return unit.currency ? unit.name : titled(Math.abs(n) === 1 ? unit.name : unit.plural) || unit.symbol }
 
+// Scaling a decimal such as 1.005 can leave it just below the half.
+function round(x, places) {
+  const scale = Math.pow(10, places || 0), scaled = x * scale
+  if (Math.abs(scaled) >= Number.MAX_SAFE_INTEGER) return x
+  if (Math.floor(scaled) === scaled) return scaled / scale
+  const half = Math.floor(scaled) + 0.5
+  return Math.round(Math.abs(scaled - half) <= Math.abs(scaled) * Number.EPSILON ? half : scaled) / scale
+}
+
 // Up to 12 digits.
 function decimal(x) {
+  need(isFinite(x))
   if (Math.floor(x) === x && Math.abs(x) < 1e15) return String(x)
   const r = Number(x.toPrecision(12)), size = Math.abs(r)
   if (size >= 1e15 || size < 1e-9) return r.toExponential().replace("e+", "e")
   return size < 1e-6 ? r.toFixed(12).replace(/0+$/, "") : String(r)
 }
 // A measured quantity: 4 decimals, or 4 digits below 1.
-function measured(x) { return decimal(Math.abs(x) >= 1 ? Math.round(x * 1e4) / 1e4 : Number(x.toPrecision(4))) }
+function measured(x) { return decimal(Math.abs(x) >= 1 ? round(x, 4) : Number(x.toPrecision(4))) }
 function grouped(text, indian) { return text.replace(/\d+/, (whole) => whole.replace(indian ? /\B(?=(\d\d)*\d{3}$)/g : /\B(?=(\d{3})+$)/g, ",")) }
 
 function money(n, unit) {
-  const scale = Math.pow(10, unit.decimals), rounded = Math.round(n * scale) / scale + 0     // no -0
+  const rounded = round(n, unit.decimals) + 0     // no -0
   // 1 dong is not $0.00.
   const text = grouped(rounded || Math.abs(n) < 1e-9 ? rounded.toFixed(unit.decimals) : measured(n), unit === UNITS.INR)
   return unit.sign ? text.replace(/\d/, (digit) => unit.sign + digit) : text + " " + unit.currency

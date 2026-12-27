@@ -12,11 +12,13 @@ test("titles never reach StyledText as markup", () => {
     }
   }
   assert.equal(Highlight.markup("a\u0000b\nc", [], "#abcdef"), "ab c", "a NUL would end the text")
+  assert.equal(Highlight.markup(" File  Name\u2003Here", [], "#abcdef"), "&nbsp;File &nbsp;Name Here")
 })
 
 test("the letters that matched are marked, by word and never through a character", () => {
   for (const [query, expected] of [
     ["FIR", "[Fir]efox"], ["se", "Mouse [Se]ttings"], ["lw", "[L]ibreOffice [W]riter"], ["libre writer", "[Libre]Office [Writer]"], ["night light", "[Nightlight]"],
+    ["ch", "Archive [Ch]at"], ["Æ", "[Ae]gis"], ["ss", "Stra[ß]e"], ["sf", "[S]traße [F]inder"], ["दी मू", "[हिन्दी मूल]"],
     ["cafe", "[Café] Bar"], ["cafe", "[Cafe\u0301] Bar"], ["stras", "[Straß]e"], ["irefox", "𝔉[irefox]"], ["👩", "[👩‍💻] Coder"], ["ह", "[हिन्दी] मूल"],
     ["browser", "Firefox"], ["firefoc", "Firefox"], ["rx", "Firefox"], [" ", "Firefox"]
   ]) {
@@ -27,4 +29,9 @@ test("the letters that matched are marked, by word and never through a character
   }
   const long = "x lorem ipsum dolor ".repeat(1000) + "needle"
   assert.deepEqual(Highlight.ranges(long, "needle"), [[long.length - 6, long.length]])
+})
+
+test("only menu paths have shorter subtitle alternatives", () => {
+  assert.equal(Highlight.crumbs("Files"), "Files")
+  assert.equal(Highlight.crumbs("Style › Theme › Night"), "Style › Theme › Night\u009c… › Theme › Night\u009c… › Night")
 })

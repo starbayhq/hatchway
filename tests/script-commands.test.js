@@ -32,6 +32,12 @@ test("headers parse into a command with its arguments", () => {
   assert.equal(c.glyph, "🖥️")
 })
 
+test("only inline commands show a previous run's output at the same path", () => {
+  const { command } = SC.parse(DISPLAY, "/tools/display.sh")
+  assert.equal(SC.candidate({ ...command, mode: "inline" }, "On").subtitle, "On")
+  assert.equal(SC.candidate(command, "On").subtitle, command.packageName)
+})
+
 test("other comment styles, key case and modes", () => {
   const js = "// @raycast.schemaVersion 1\n// @raycast.Title Hi\n// @raycast.mode full-output\n// @raycast.currentDirectoryPath ../x\n// @raycast.needsConfirmation true"
   const { command } = SC.parse(js, "/a/b/hi.js")
@@ -43,6 +49,10 @@ test("other comment styles, key case and modes", () => {
 })
 
 test("invalid headers are reported", () => {
+  for (const value of ["null", "[]", "false", "1", '"oops"']) {
+    assert.match(SC.parse(DISPLAY + "\n# @raycast.argument1 " + value, "/a").error, /argument1/)
+  }
+  assert.match(SC.parse(DISPLAY.replace("mode silent", "mode constructor"), "/a").error, /mode/)
   assert.match(SC.parse("# @raycast.title T\n# @raycast.mode silent", "/a").error, /schemaVersion/)
   assert.match(SC.parse("# @raycast.schemaVersion 1\n# @raycast.mode silent", "/a").error, /title/)
   assert.match(SC.parse("# @raycast.schemaVersion 1\n# @raycast.title T\n# @raycast.mode loud", "/a").error, /mode/)
@@ -50,6 +60,8 @@ test("invalid headers are reported", () => {
 })
 
 test("argv validates required arguments and dropdown values, and percent-encodes", () => {
+  const sparse = SC.parse(DISPLAY.replace(/^# @raycast\.argument1 .*$/m, ""), "/s/d").command
+  assert.deepEqual(SC.argv(sparse, { argument2: "a b" }).argv, ["", "a%20b"])
   const { command } = SC.parse(DISPLAY, "/s/display.sh")
   assert.equal(SC.argv(command, {}).index, 0)
   assert.match(SC.argv(command, { argument1: "x9999" }).error, /not a input option/)
@@ -81,13 +93,20 @@ test("the scan finds executable scripts only and keeps their headers", (t) => {
   fs.writeFileSync(dir + "/plain.sh", DISPLAY, { mode: 0o644 })
   fs.writeFileSync(dir + "/x.template.sh", DISPLAY, { mode: 0o755 })
   fs.writeFileSync(dir + "/empty.sh", "", { mode: 0o755 })
+  fs.writeFileSync(dir + "/.hidden", DISPLAY, { mode: 0o755 })
+  fs.writeFileSync(dir + "/large", DISPLAY, { mode: 0o755 })
+  fs.truncateSync(dir + "/large", 2097153)
   fs.mkdirSync(dir + "/sub")
+  const header = "#\n".repeat(59) + "# @raycast.title Last line\n"
+  fs.writeFileSync(dir + "/sub/script", header + "# @raycast.title Too late\n", { mode: 0o755 })
+  fs.symlinkSync("sub/script", dir + "/second script")
   const qml = fs.readFileSync(path.join(root, "services/ScriptCommandSource.qml"), "utf8")
-  const script = eval(qml.match(/scanScript: ('[\s\S]*?')\n\n/)[1])
+  const script = eval(qml.match(/scanScript: (`[\s\S]*?`)/)[1])
   const r = spawnSync("bash", ["-c", script, "scan", dir], { encoding: "utf8" })
   assert.equal(r.status, 0, r.stderr)
   const files = SC.splitScan(r.stdout)
-  assert.deepEqual(files.map((f) => path.basename(f.path)), ["display.sh"])
+  assert.deepEqual(files.map((f) => path.basename(f.path)), ["display.sh", "second script"])
+  assert.deepEqual(files.map((f) => f.text), [DISPLAY, header])
   assert.equal(SC.parse(files[0].text, files[0].path).command.title, "Switch Display")
 })
 

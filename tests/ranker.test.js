@@ -8,6 +8,23 @@ const DAY_MS = 86_400_000
 const rank = (items, query) => R.rank(items, query, { nowMs: NOW, hits: M.hits(items, query) }).map((c) => c.title)
 const app = (title, extra = {}) => ({ id: title, type: "application", title, ...extra })
 
+test("discarding a search index releases the old titles", () => {
+  const rows = [app("Editor")]
+  assert.ok(M.hits(rows, "edit").Editor)
+  M.forget(rows)
+  rows[0].title = "Writer"
+  assert.equal(M.hits(rows, "edit").Editor, undefined)
+  assert.ok(M.hits(rows, "write").Editor)
+})
+
+test("one-off window and settings lists score like reusable lists, even after a title changes", () => {
+  const rows = [app("Text Editor", { keywords: ["write"] }), app("Firefox", { subtitle: "Browser" })]
+  for (const query of ["edit", "write", "text editor", "fierfox", "browser"])
+    assert.deepEqual(M.hits(rows, query, true), M.hits(rows, query))
+  rows[0].title = "New Window"
+  assert.deepEqual(M.hits(rows, "window", true), M.hits(rows.slice(), "window"))
+})
+
 test("query 'fir' over a realistic app list", () => {
   const apps = ["Firefox", "Files", "Fire Dragon", "Chromium", "Signal", "LibreOffice Writer", "Alacritty", "Font Viewer"].map((t) => app(t))
   assert.deepEqual(rank(apps, "fir"), ["Firefox", "Fire Dragon"])
@@ -81,11 +98,37 @@ test("a title matches by its words, inside them, with other spaces and by the st
     assert.deepEqual(rank(items, query), [expected], query)
 })
 
+test("a cold word index keeps inside matches, joined names and swapped initials", () => {
+  for (const query of ["ire", "ifrefox", "firefox", "fx"]) {
+    const rows = [app("Firefox")]
+    const cold = M.hits(rows, query)
+    M.hits(rows, "fref")
+    assert.deepEqual(M.hits(rows, query), cold)
+    assert.ok(cold.Firefox, query)
+  }
+  assert.deepEqual(rank([app("-Wi-Fi")], "wifi"), ["-Wi-Fi"])
+})
+
 test("a guess shows only when nothing matches clearly", () => {
   const items = [app("Files"), app("Firmware"), app("Editor", { keywords: ["files"] }), app("Zed", { disabled: true })]
   assert.deepEqual(rank(items, "fi"), ["Files", "Firmware"], "two letters are too few for a keyword")
   assert.deepEqual([rank(items, "fwre"), rank(items, "flies"), rank(items, "zed")], [["Firmware"], ["Files", "Editor"], ["Zed"]])
   assert.deepEqual([rank([app("Toggle Laptop Display")], "today"), rank([app("Rounded Corners")], "sound")], [[], []], "some letters are not enough")
+})
+
+test("a typo can swap the first letter but cannot omit it", () => {
+  const items = [app("Firefox"), app("Mail", { keywords: ["firefox"] })]
+  assert.deepEqual(rank(items, "ifrefox"), ["Firefox", "Mail"])
+  assert.deepEqual(rank(items, "zirefox"), [])
+})
+
+test("a query can span a title, subtitle and keywords, but a menu path alone is never enough", () => {
+  const items = [app("Reader", { subtitle: "Book Viewer", keywords: ["library"] }),
+    { id: "install.reader", title: "Reader", place: "Install › Tools", subtitle: "Install › Tools", keywords: ["library"] }]
+  const matched = (query) => Object.keys(M.hits(items, query))
+  assert.deepEqual(matched("library book read"), ["Reader"])
+  assert.deepEqual(matched("install tools"), [])
+  assert.deepEqual(matched("install library"), ["install.reader"])
 })
 
 test("a menu's name only narrows down what is in it, and an app goes before the entries about it", () => {

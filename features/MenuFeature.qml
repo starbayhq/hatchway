@@ -59,10 +59,7 @@ Feature {
   }
 
   function routeFor(candidate) {
-    if (candidate.kind === "omarchy-action") {
-      var item = source.tree.items[candidate.menuId]
-      return item && item.parent ? item.parent : "root"
-    }
+    if (candidate.kind === "omarchy-action") return candidate.menuPath[candidate.menuPath.length - 1] || "root"
     return candidate.kind === "omarchy-link" ? candidate.target : candidate.menuId
   }
 

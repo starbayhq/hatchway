@@ -3,16 +3,36 @@
 # launcher survives losing the monitor it is on.
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
 HEADLESS_HYPRLAND=1
-start_session 1280x800 1
+start_session 1920x1080 2
 output() { swaymsg -q "output $1 $2" || die "swaymsg: output $1 $2"; }
 works='[.opened, .hasKeyboard, .contentRevealed] | map(tostring) | join(",")'
 
 echo "the submap"
 check_output "starts out as Hyprland's own" default submap
+
+# A sleeping output is still connected, but the frame requesting the
+# keyboard may never reach the compositor. Check for even a brief grab.
+output HEADLESS-1 'power off'
+[[ $(request '{"op":"show"}') == true ]] || die "could not request an open"
+WAIT_TIMEOUT=2000 wait_for '.opened or .hasKeyboard' false || die "still open on a sleeping output"
+output HEADLESS-1 'power on'
+[[ $(grep -Fc 'submap("hatchway")' "$HEADLESS_DIR/hypr.log") == 0 ]] &&
+  pass "shortcuts stayed available throughout" || bad "took the submap without the keyboard"
+check "waking leaves the launcher closed" '.opened or .hasKeyboard' false
 open_launcher
-check_output "is Hatchway's while the launcher is open" hatchway submap
+check_output "is Hatchway's while the launcher is open at 2×" hatchway submap
+touch "$HEADLESS_DIR/stale-scale"
+set_output 1920x1080 1.5
+WAIT_TIMEOUT=2000 wait_for '.opened or .hasKeyboard' false || die "an invisible launcher kept the keyboard"
+check_output "stale monitor data releases the submap" default submap
+[[ $(request '{"op":"show"}') == true ]] || die "could not request an open"
+WAIT_TIMEOUT=2000 wait_for '.opened or .hasKeyboard' false || die "reopening with a stale scale kept the keyboard"
+rm "$HEADLESS_DIR/stale-scale"
+open_launcher
+check_output "a fresh scale lets the next open take the keyboard at 1.5×" hatchway submap
 close_launcher
 check_output "and goes with it" default submap
+set_output 1280x800 1
 open_launcher
 crash_launcher
 check "a crash closes the launcher" .opened false

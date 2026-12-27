@@ -85,8 +85,10 @@ check "Enter adds it" "$titles" "~|~/Projects|Add Folder…"
 check_output "and saves it" '["~","~/Projects"]' saved .fileSearchScopes
 key Up ctrl+d
 check "Ctrl+D removes one" "$titles" "~/Projects|Add Folder…"
+jq '.fileSearchScopes += ["~/Other"]' "$real" >"$real.new" && cat "$real.new" >"$real"
+check "the list picks up another edit" "$titles" "~/Projects|~/Other|Add Folder…"
 key ctrl+t Return
-check "with a way back" "$titles" "~|~/Projects|Add Folder…"
+check "Undo keeps that edit" "$titles" "~|~/Projects|~/Other|Add Folder…"
 key Escape ctrl+u
 type_text "engines"
 key Return
@@ -155,5 +157,33 @@ check "doesn't stop the launcher" .selected.title Calendar
 key alt+shift+d
 check "a change to it fails" .toast.title "Not saved: settings.json can’t be changed right now"
 check_output "and leaves it alone" '{oops' cat "$store"
+
+echo '{"commands": null}' >"$store"
+check "recognizes a broken command list" '.toast.title | endswith("has an unexpected format")' true
+key ctrl+equal
+check "a zoom shortcut reports a failed save" .toast.title "Not saved: settings.json can’t be changed right now"
+key ctrl+u
+type_text "fire"
+check "a broken command list can't break app search" .selected.itemId app:firefox
+key alt+shift+d
+check "still refuses a save" .toast.title "Not saved: settings.json can’t be changed right now"
+check_output "or be overwritten" '{"commands": null}' cat "$store"
+echo '{"general": {"uiZoom": 1.1}, "extra": "kept"}' >"$store"
+zoom() { window_get zoom | jq -r .zoom; }
+check_output "a repaired file takes effect immediately" 1.1 zoom
+key alt+shift+d
+check_output "saving works again" false jq -r '.commands["app:firefox"].enabled' "$store"
+check_output "an older file gains the defaults and keeps other keys" '1|90|kept' jq -r '[.schemaVersion, .general.popToRootTimeout, .extra] | join("|")' "$store"
+key ctrl+u
+check "the disabled app is missing" 'any(.rows[]; .itemId == "app:firefox")' false
+echo '{}' >"$store"
+check "restoring settings updates the open root list" 'any(.rows[]; .itemId == "app:firefox")' true
+key ctrl+comma
+type_text zoom
+check "shows the restored zoom" .selected.typeLabel 100%
+key ctrl+equal
+check "the value follows the keyboard shortcut" .selected.typeLabel 110%
+call settings.updateGeneralSettings '{"uiZoom":2}' | jq -e '.ok == false' >/dev/null && pass "out-of-range zoom is refused" || bad "accepted an out-of-range zoom"
+check_output "the last good zoom is still saved" 1.1 jq -r .general.uiZoom "$store"
 
 exit $headless_fail

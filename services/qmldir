@@ -3,6 +3,7 @@ CalculatorData 1.0 CalculatorData.qml
 ClipboardWatcher 1.0 ClipboardWatcher.qml
 ClipboardWriter 1.0 ClipboardWriter.qml
 ConfigFile 1.0 ConfigFile.qml
+DesktopHotkeys 1.0 DesktopHotkeys.qml
 FileSearch 1.0 FileSearch.qml
 Hud 1.0 Hud.qml
 OmarchyMenuSource 1.0 OmarchyMenuSource.qml

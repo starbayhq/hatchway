@@ -3,7 +3,6 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import "core/Paths.js" as Paths
-import "core/Hotkeys.js" as Hotkeys
 import "core/Schema.js" as Schema
 import "services"
 import "features"
@@ -27,8 +26,6 @@ Item {
   property bool directoriesReady: false
   readonly property bool ready: backend.directoriesReady && settingsStore.loaded && backend.features.every(function(f) { return f.ready })
   readonly property bool loading: backend.features.some(function(f) { return f.loading })
-  // Bumped by every change to a stored document.
-  property int storeRevision: 0
 
   // What a view of this kind lists has changed.
   signal rowsChanged(string kind)
@@ -79,6 +76,9 @@ Item {
   function entering(view) { backend.featureForView(view).entering(view) }
   // The launcher opened, on this view.
   function opened(view) {
+    hiddenTimeout.stop()
+    backend.afterHiding = []
+    windowService.opened()
     clipboardWriter.cancelPaste()
     backend.features.forEach(function(f) { f.opened() })
     backend.entering(view)
@@ -145,7 +145,8 @@ Item {
   // ---------------------------------------------- what the features share
 
   readonly property alias settings: settingsStore
-  Store { id: settingsStore; host: backend; document: "settings" }
+  // Enabling a built-in command can also replace one in Omarchy's menu.
+  Store { id: settingsStore; host: backend; document: "settings"; onReloaded: backend.rebuildSoon() }
 
   // Clipboard text goes over stdin, never argv (other users can read argv).
   readonly property alias clipboard: clipboardWriter
@@ -175,23 +176,8 @@ Item {
   readonly property alias windows: windowService
   Windows { id: windowService; host: backend }
 
-  // The desktop's hotkeys, from the help Omarchy shows: `hyprctl binds` can't say
-  // what a Lua bind runs. Read a second after each close, so nothing waits for it.
-  property string hotkeyRecords: ""
-  readonly property var hotkeys: Hotkeys.parse(backend.hotkeyRecords)
-  Timer { running: !backend.launcherHasKeyboard; interval: 1000; onTriggered: hotkeysHelp.running = true }
-  Process {
-    id: hotkeysHelp
-    // An older help has no --records and would open instead. The sed adds the app
-    // behind each of Omarchy's own launchers.
-    command: ["bash", "-c", 'cd "$OMARCHY_PATH/bin" && grep -q -- --records omarchy-menu-keybindings || exit
-      omarchy-menu-keybindings --records | sed -E "
-        s/\\tlua\\t.*omarchy:panel\\.(\\S+)\\"\\)$/\\texec\\tomarchy-shell shell summon \\1/
-        /\\tomarchy-launch-browser$/{p; s/\\S+$/$(omarchy-cmd-default-browser)/}
-        /\\tomarchy-launch-terminal$/{p; s/\\S+$/$(xdg-terminal-exec --print-id)/}
-        /\\tomarchy-launch-files$/{p; s/\\S+$/$(sed -n "s/.*uwsm-app -- //p" omarchy-launch-files)/}"']
-    stdout: StdioCollector { onStreamFinished: if (!backend.launcherHasKeyboard) backend.hotkeyRecords = text }
-  }
+  DesktopHotkeys { id: desktopKeys; host: backend }
+  readonly property alias hotkeys: desktopKeys.hotkeys
 
   function appFor(windowClass) { return apps.appFor(windowClass) }
 

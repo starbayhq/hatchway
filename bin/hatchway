@@ -25,6 +25,20 @@ installed_links() {
 
 current_link() { installed_links | tail -n1; }
 
+expected_plugin() {
+  if managed; then printf '%s\n' "$plugin_link"; else current_link; fi
+}
+
+# A previous instance can answer ping until the shell loads the new link.
+wait_for_plugin() {
+  local name=${1##*/} attempts=$2 loaded i
+  for ((i = 0; i < attempts; i++)); do
+    if loaded=$(ipc pluginDirectory 2>/dev/null) && [[ $loaded == "$name" ]]; then return 0; fi
+    sleep 0.1
+  done
+  return 1
+}
+
 usage() {
   cat <<USAGE
 Usage: hatchway <command> [args]
@@ -125,36 +139,32 @@ cmd_install() {
   need_shell
   [[ -f $repo/manifest.json ]] || die "plugin manifest missing at $repo"
 
-  local missing=0
-  ! managed && [[ -z $(current_link) ]] && missing=1
-  if (( missing )) && [[ -e $plugin_link && ! -L $plugin_link ]]; then
+  local expected
+  expected=$(expected_plugin)
+  if [[ -z $expected && -e $plugin_link && ! -L $plugin_link ]]; then
     die "$plugin_link exists and is not a symlink; remove it with: omarchy plugin remove $PLUGIN_ID"
   fi
   # First, because the old plugin link says where a moved checkout was.
   link_cli || die "could not add $cli_link, so nothing was turned on"
-  if (( missing )); then
+  if [[ -z $expected ]]; then
     mkdir -p "$plugins_dir" && ln -sfn "$repo" "$plugin_link" || die "could not add $plugin_link"
+    expected=$plugin_link
     echo "linked $plugin_link -> $repo"
   fi
 
-  omarchy-shell -q shell rescanPlugins
-  local out i
+  omarchy-shell shell rescanPlugins >/dev/null || die "could not rescan plugins"
+  local out i enabled=0
   for i in $(seq 1 50); do
-    out=$(omarchy plugin enable "$PLUGIN_ID" 2>&1) && break
+    if out=$(omarchy plugin enable "$PLUGIN_ID" 2>&1); then enabled=1; break; fi
     [[ $out == *"not ready"* || $out == *"could not find"* || $out == *"not known"* ]] || break
     sleep 0.1
   done
+  (( enabled )) || die "${out:-could not enable $PLUGIN_ID}"
   [[ -n $out ]] && echo "$out"
 
-  for i in $(seq 1 100); do
-    if [[ $(omarchy-shell "$IPC_TARGET" ping 2>/dev/null) == "ok" ]]; then
-      echo "Hatchway is running"
-      [[ -f $hypr_dir/hatchway.lua ]] || has_launcher_binding || echo "bind a hotkey with: hatchway setup hyprland"
-      return 0
-    fi
-    sleep 0.1
-  done
-  die "plugin did not answer; check the shell log with: qs log -n -p \"\$OMARCHY_PATH/shell\""
+  wait_for_plugin "$expected" 100 || die "${expected##*/} did not answer. Run hatchway doctor to check the loaded plugin"
+  echo "Hatchway is running"
+  [[ -f $hypr_dir/hatchway.lua ]] || has_launcher_binding || echo "bind a hotkey with: hatchway setup hyprland"
 }
 
 # What still loads the hotkey file, as file:line:text.
@@ -164,11 +174,31 @@ hotkey_loads() {
 
 cmd_uninstall() {
   need_shell
-  local assume_yes=0 loads
+  local assume_yes=0 loads scan=0 cli_target="" link
   [[ ${1:-} == --yes || ${1:-} == -y ]] && assume_yes=1
 
-  if [[ -L $cli_link && $(readlink -f "$cli_link") == "$self" ]]; then
-    rm "$cli_link" && echo "removed $cli_link"
+  # The marketplace may still ask for confirmation. Check the CLI link before
+  # its target disappears, but leave it and the hotkey alone on cancellation.
+  [[ -L $cli_link && $(readlink -f "$cli_link") == "$self" ]] && cli_target=$(readlink "$cli_link")
+  if managed; then
+    local args=()
+    (( assume_yes )) && args=(--yes)
+    omarchy plugin remove "$PLUGIN_ID" "${args[@]}" || return 1
+  elif [[ -n $(current_link) ]]; then
+    # A failed install can leave links the shell has never seen.
+    if ! omarchy plugin disable "$PLUGIN_ID"; then
+      omarchy-shell shell listPlugins | jq -e --arg id "$PLUGIN_ID" 'type == "array" and all(.[]; .id != $id)' >/dev/null || return 1
+    fi
+    while IFS= read -r link; do
+      rm -- "$link" || return 1
+      echo "removed $link"
+    done < <(installed_links)
+    omarchy-shell shell rescanPlugins >/dev/null || die "could not rescan plugins"
+  fi
+
+  if [[ -n $cli_target && -L $cli_link && $(readlink "$cli_link") == "$cli_target" ]]; then
+    rm -- "$cli_link" || return 1
+    echo "removed $cli_link"
   fi
   if [[ -f $hypr_dir/hatchway.lua ]]; then
     if ! (( assume_yes )) && ! interactive; then
@@ -176,27 +206,17 @@ cmd_uninstall() {
     elif confirm "Remove the hotkey ($hypr_dir/hatchway.lua and its require in hyprland.lua)?" "$assume_yes"; then
       sed -i --follow-symlinks -E '/^\s*require\("hypr\.hatchway"\)\s*$/d' "$hypr_dir/hyprland.lua"
       # Without the file, a line that is still there would break the whole config.
-      loads=$(hotkey_loads)
+      loads=$(hotkey_loads) || scan=$?
       if [[ -n $loads ]]; then
         printf 'kept %s, because your config still loads it:\n%s\nTake that out first, then delete the file.\n' "$hypr_dir/hatchway.lua" "$loads" >&2
+      elif (( scan != 1 )); then  # Only grep's "no matches" makes removal safe.
+        printf 'kept %s because Hatchway could not check every Lua file in %s\n' "$hypr_dir/hatchway.lua" "$hypr_dir" >&2
       elif rm "$hypr_dir/hatchway.lua"; then
         echo "removed $hypr_dir/hatchway.lua"
         hyprctl reload >/dev/null 2>&1
       fi
     fi
   fi
-
-  if managed; then
-    local args=()
-    (( assume_yes )) && args=(--yes)
-    exec omarchy plugin remove "$PLUGIN_ID" "${args[@]}"
-  fi
-  omarchy plugin disable "$PLUGIN_ID" 2>/dev/null || true
-  local link
-  while IFS= read -r link; do
-    [[ -n $link ]] && rm "$link" && echo "removed $link"
-  done < <(installed_links)
-  omarchy-shell -q shell rescanPlugins
 }
 
 need_checkout() {
@@ -213,21 +233,17 @@ cmd_reload() {
   # Removing the active directory makes Omarchy tear down every panel and
   # bar widget. A newly added directory only needs a rescan. The last path
   # for this manifest id wins, so give Quickshell a fresh, later URL first.
-  local next="$plugin_link.dev-$(date +%s%N)" old loaded i
+  local next="$plugin_link.dev-$(date +%s%N)" old
   ln -sT "$repo" "$next" || die "cannot create $next"
-  omarchy-shell shell rescanPlugins >/dev/null || die "could not rescan plugins"
-  for ((i = 0; i < 50; i++)); do
-    if loaded=$(ipc pluginDirectory 2>/dev/null) && [[ $loaded == "${next##*/}" ]]; then
-      while IFS= read -r old; do
-        if [[ $old < $next ]]; then rm -- "$old" || return 1; fi
-      done < <(installed_links)
-      return 0
-    fi
-    sleep 0.1
-  done
-  # Keep the dev watcher alive so the next save can fix a QML load error.
-  echo "hatchway: new plugin did not answer. Kept earlier links. Check hatchway doctor and retry hatchway reload" >&2
-  return 1
+  omarchy-shell shell rescanPlugins >/dev/null || { echo "hatchway: could not rescan plugins" >&2; return 1; }
+  if ! wait_for_plugin "$next" 50; then
+    # Keep the dev watcher alive so the next save can fix a QML load error.
+    echo "hatchway: new plugin did not answer. Kept earlier links. Check hatchway doctor and retry hatchway reload" >&2
+    return 1
+  fi
+  while IFS= read -r old; do
+    if [[ $old < $next ]]; then rm -- "$old" || return 1; fi
+  done < <(installed_links)
 }
 
 cmd_dev() {
@@ -361,17 +377,15 @@ cmd_setup_hyprland() {
   hyprctl reload >/dev/null && echo "reloaded Hyprland"
 }
 
-# QML errors the shell logged for the plugin dir as it's loaded now, or caught
-# when it opened or closed the plugin: everything after the last "reloading:
-# <name>" line. A missing import (ReferenceError) leaves the window mapped but
-# blank while IPC still answers, so the other checks pass.
+# Include the running copy as well if a replacement failed to load. A missing
+# import can leave the window blank even though IPC still answers.
 plugin_errors() {
-  local dir=$1
+  local dir=$1 active=$2
   qs log -p "${OMARCHY_PATH:-/usr/share/omarchy}/shell" 2>/dev/null \
     | sed 's/\x1b\[[0-9;]*m//g' \
-    | awk -v dir="$dir/" -v threw="plugin $PLUGIN_ID " -v reload="reloading: ${dir##*/}" '
+    | awk -v dir="$dir/" -v active="$active" -v threw="plugin $PLUGIN_ID " -v reload="reloading: ${dir##*/}" '
         substr($0, length($0) - length(reload) + 1) == reload { n = 0; delete seen; next }
-        (index($0, dir) || index($0, threw)) && /(Reference|Type|Syntax|Range)Error|unavailable|is not a type|is not defined|Cannot assign|Unable to assign/ {
+        (index($0, dir) || (active && index($0, active)) || index($0, threw)) && /(Reference|Type|Syntax|Range)Error|unavailable|is not a type|is not defined|Cannot assign|Unable to assign/ {
           if (!($0 in seen)) { seen[$0] = 1; errs[n++] = $0 }
         }
         END { for (i = 0; i < n; i++) print errs[i] }'
@@ -390,7 +404,7 @@ backend_ready() {
 }
 
 cmd_doctor() {
-  local bad=0
+  local bad=0 expected loaded active="" errors retry="hatchway reload"
   check() {
     local label=$1; shift
     if "$@" >/dev/null 2>&1; then printf '  ok    %s\n' "$label"; else printf '  FAIL  %s\n' "$label"; bad=1; fi
@@ -400,13 +414,24 @@ cmd_doctor() {
   check "omarchy-shell is running" omarchy-shell shell ping
   check "socat is installed (fast shell IPC)" command -v socat
   check "Hyprland socket is reachable" hyprctl version
+  expected=$(expected_plugin)
   if managed; then
     printf '  ok    plugin is installed in %s\n' "$repo"
+    retry="omarchy restart shell"
   else
-    check "plugin is linked into $plugins_dir" test -n "$(current_link)"
+    check "plugin is linked into $plugins_dir" test -n "$expected"
   fi
   check "plugin is enabled" bash -c "omarchy plugin list --json 2>/dev/null | jq -e --arg id '$PLUGIN_ID' 'any(.[]; .id == \$id and .enabled)'"
-  check "plugin answers IPC" bash -c "[[ \$(omarchy-shell $IPC_TARGET ping) == ok ]]"
+  if ! loaded=$(ipc pluginDirectory 2>/dev/null) || [[ -z $loaded || $loaded == */* ]]; then
+    printf '  FAIL  plugin did not report its directory over IPC\n'
+    bad=1
+  elif [[ -n $expected && $loaded != "${expected##*/}" ]]; then
+    printf '  FAIL  shell is running %s, expected %s\n        check the shell log, then run %s\n' "$loaded" "${expected##*/}" "$retry"
+    active="$plugins_dir/$loaded/"
+    bad=1
+  else
+    printf '  ok    plugin answers IPC from %s\n' "$loaded"
+  fi
   check "backend answers" bash -c "omarchy-shell $IPC_TARGET call system.info null | grep -q '\"ok\":true'"
   if backend_ready; then
     printf '  ok    backend has read its files\n'
@@ -414,16 +439,15 @@ cmd_doctor() {
     printf '  FAIL  backend has read its files\n        until it has, nothing is saved; try: omarchy restart shell\n'
     bad=1
   fi
-  local loaded errors
-  if managed; then loaded="$plugins_dir/$PLUGIN_ID"; else loaded=$(current_link); fi
   if ! command -v qs >/dev/null; then
     printf '  info  qs is not installed; skipped the shell log check\n'
-  elif [[ -n $loaded ]]; then
-    errors=$(plugin_errors "$loaded")
-    if [[ -n $errors ]]; then
+  elif [[ -n $expected ]]; then
+    if ! errors=$(plugin_errors "$expected" "$active"); then
+      printf '  info  could not read the shell log\n'
+    elif [[ -n $errors ]]; then
       printf '  FAIL  the shell logged QML errors for the plugin:\n'
       printf '%s\n' "$errors" | head -n 5 | sed 's/^ *[A-Z]* *[a-z.]*: /          /'
-      printf '        fix them, then run: hatchway reload\n'
+      printf '        fix them, then run %s\n' "$retry"
       bad=1
     else
       printf '  ok    no QML errors in the shell log\n'

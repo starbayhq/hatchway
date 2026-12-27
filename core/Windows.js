@@ -16,7 +16,7 @@ function placeOf(client) {
 // 0) comes last: ↵ right after opening goes back to the one before it.
 function byUse(clients) {
   function age(c) { return c.focusHistoryID > 0 ? c.focusHistoryID : c.focusHistoryID === 0 ? 1e6 : 1e5 }
-  return clients.filter((c) => c.mapped && (c.title || c.class)).sort((a, b) => age(a) - age(b))
+  return clients.slice().sort((a, b) => age(a) - age(b))
 }
 
 // appFor(window class): {name, icon}.
@@ -37,7 +37,7 @@ function actionsFor(client, appName, siblings) {
   var list = [
     { id: "open", title: "Switch to Window", shortcut: "↵", section: "primary", icon: "switchTo" },
     { id: "bring", title: "Move to This Workspace", shortcut: "Ctrl ↵", section: "primary", icon: "bring" },
-    { id: "fullscreen", title: client.fullscreen ? "Leave Fullscreen" : "Make Fullscreen", shortcut: "Ctrl Shift ↵", section: "primary", icon: "fullscreen" },
+    { id: "fullscreen", title: client.fullscreen >= 2 ? "Leave Fullscreen" : "Make Fullscreen", shortcut: "Ctrl Shift ↵", section: "primary", icon: "fullscreen" },
     { id: "close-window", title: "Close Window", shortcut: "Ctrl D", section: "delete", icon: "close", destructive: true }
   ]
   if (siblings > 1) list.push({ id: "close-all", title: "Close All " + siblings + " Windows of " + appName, shortcut: "Ctrl Shift D", section: "delete", icon: "closeAll", destructive: true })
@@ -47,6 +47,6 @@ function actionsFor(client, appName, siblings) {
 function about(client, appName) {
   return [
     { label: "Title", value: client.title }, { label: "Application", value: appName }, { label: "Class", value: client.class },
-    { label: "Place", value: placeOf(client) }, { label: "Size", value: client.size.join(" × ") }, { label: "Process", value: String(client.pid) }
+    { label: "Place", value: placeOf(client) }, { label: "Size", value: Array.isArray(client.size) && client.size.join(" × ") }, { label: "Process", value: client.pid && String(client.pid) }
   ].filter((r) => r.value)
 }

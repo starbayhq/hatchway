@@ -7,6 +7,8 @@ one_caret() { [[ $(items caret visible | jq '[.[] | select(.visible)] | length')
 
 echo "typing and the caret"
 open_launcher
+label() { items "$1" accessibleName | jq -r '.[0].accessibleName'; }
+check_output "the search field has an accessible name" "Search for apps and commands…" label queryInput
 check "the field has the keyboard on open" '.queryInput.activeFocus' true
 one_caret "one caret on screen"
 type_text "firfox"
@@ -77,6 +79,7 @@ type_text "cpy"
 key Left Left
 type_text "o"
 check "typing goes to the action panel's filter" '[.panel.filter, .query] | join("|")' "copy|hello brave world"
+check_output "the popup names its own filter" "Search for actions…" label filterInput
 one_caret "which has the only caret"
 click $(char_xy queryInput 17)
 check "a click on the search text closes the panel" '.actionPanelOpen' false
@@ -90,6 +93,7 @@ settle
 key Tab
 type_text "cats"
 check "Tab goes into the pill" '[.query, .argFocus, .argValues.query] | map(tostring) | join("|")' "google|0|cats"
+check_output "the argument keeps its label after typing" Query label argumentInput
 one_caret "the caret is in the pill"
 key Left Left
 type_text "r"

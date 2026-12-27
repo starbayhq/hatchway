@@ -23,13 +23,15 @@ Item {
   // Text is always named as such: left to guess, wl-copy asks xdg-mime, which
   // can't tell for a single character and says binary, so nothing pastes it.
   function send(item) {
+    // A blocked clipboard owner must not hold the next copy behind it.
+    copier.cancel()
     checker.cancel()
     writer.pasting = item.paste ? item : null
-    writer.run(copier, item, 'exec wl-copy --type "$1"', function(exitCode) {
+    writer.run(copier, item, 'exec timeout -k 0.2 2 wl-copy --type "$1"', function(exitCode) {
       if (exitCode) {
         writer.pasting = null
         writer.failed("Could not copy to the clipboard")
-      } else if (item.paste) writer.host.whenHidden(function() {
+      } else if (item === writer.pasting) writer.host.whenHidden(function() {
         item.until = Date.now() + 2000
         writer.check(item)
       })
@@ -49,15 +51,20 @@ Item {
   // the shell was busy.
   function check(item) {
     if (item !== writer.pasting) return
-    var left = Math.max(1, item.until - Date.now()) / 1000
+    var left = (item.until - Date.now()) / 1000
+    if (left <= 0) { writer.press(item, false); return }
     writer.run(checker, item, `
       LC_ALL=C
+      set -o pipefail
       exec 3< <(exec setpriv --pdeathsig TERM wl-paste --watch echo)
-      read -rt ${left} -u 3 && cmp -s - <(timeout ${left} wl-paste --no-newline --type "$1") || exit 1
+      read -rt ${left} -u 3 || exit 1
+      exec 4<&0
+      timeout ${left} wl-paste --no-newline --type "$1" | cmp -s - /dev/fd/4 || exit 1
       echo $EPOCHREALTIME
       ! read -t 0 -u 3 || exit 2`, function(exitCode, checkedAt) {
+      if (item !== writer.pasting) return
       if (exitCode === 2 || !exitCode && Date.now() - checkedAt * 1000 > 15) writer.check(item)
-      else if (item === writer.pasting) writer.press(item, !exitCode)
+      else writer.press(item, !exitCode && Date.now() <= item.until)
     })
   }
 
@@ -70,7 +77,8 @@ Item {
     }
     // Terminals: most map Shift+Insert to the primary selection, and
     // Herdr passes it to the pane's program.
-    keys.command = /alacritty|kitty|^foot(client)?$|wezterm|ghostty|konsole|gnome[-.]terminal|ptyxis|herdr/i.test(window.appId)
+    // Omarchy gives terminal apps their own ids (default/hypr/apps/terminals.lua).
+    keys.command = /alacritty|kitty|^foot(client)?$|^org\.codeberg\.dnkl\.foot$|^(org\.omarchy|TUI)\.|wezterm|ghostty|konsole|gnome[-.]terminal|ptyxis|herdr/i.test(window.appId)
       ? ["wtype", "-M", "ctrl", "-M", "shift", "-k", "v", "-m", "shift", "-m", "ctrl"] : ["wtype", "-M", "shift", "-k", "Insert", "-m", "shift"]
     keys.running = true
     writer.pasting = null

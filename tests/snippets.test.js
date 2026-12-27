@@ -19,6 +19,21 @@ test("placeholders are filled in, and every other brace is left alone", () => {
   assert.deepEqual(Snippets.argumentsOf("{argument name=\"a\"} {argument name=\"b\" default=\"x\"} {argument name=\"a\"}").map((a) => [a.placeholder, a.required]), [["A", true], ["B: x", false]])
 })
 
+test("only a clipboard placeholder needs the clipboard", () => {
+  assert.equal(Snippets.needsClipboard("Copy: {clipboard }"), true)
+  assert.equal(Snippets.needsClipboard('{argument default="{clipboard}"} {clipboard offset=1}'), false)
+})
+
+test("title matches stay first and sorting never rereads a snippet's text", () => {
+  let reads = 0
+  const row = (title, text, frecency) => ({ title, frecency, snippet: { get text() { reads++; return text } } })
+  const rows = [row("Invoice", "blue", 4), row("Blue invoice", "", 1), row("A", "BLUE invoice", 4),
+    row("B", "invoice", 9), row("C", "Invoice\nBlue", 5)]
+  const result = Snippets.sections(rows, " INVOICE  blue ")[0].rows
+  assert.deepEqual(result.map((r) => r.title), ["Blue invoice", "C", "A", "Invoice"])
+  assert.equal(reads, 4)
+})
+
 test("a save in the editor keeps the lines, and a half-written file wipes nothing", () => {
   assert.equal(Snippets.edited("old", "one\n\ntwo\n"), "one\n\ntwo")
   assert.equal(Snippets.edited("old", ""), "old")

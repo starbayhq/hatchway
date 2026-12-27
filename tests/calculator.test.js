@@ -60,6 +60,9 @@ test("units combine through arithmetic", () => {
 })
 
 test("what binary rounding leaves over is zero, and small answers stay", () => {
+  check({ "round(1.005,2)": "1.01", "round(-1.005,2)": "-1", "round(1.00499,2)": "1", "$19.99 * 0.50": "$10.00", "$4.50 - 5%": "$4.28" })
+  check({ "1.5 m mod 30 cm": "0 m", "0.9 mod 0.3": "0", "2 mod 1e20": "2", "1e-17 mod 1": "1e-17", "10 mod -3": "-2", "-10 mod 3": "2" })
+  declined(["1e308 as percent", "1/(1/0)", "min(1/0, 2)"])
   check({ "0.1+0.2-0.3": "0", "32 °F to °C": "0 °C", "sin(pi)": "0", "tan(90°)": null, "0.3 mod 0.1": "0", "1e-10 * 2": "2e-10", "1.00000000000001 - 1": "9.99200722163e-15" })
 })
 
@@ -132,7 +135,17 @@ test("dates and durations", () => {
   })
 })
 
+test("recurring dates follow the start date and hours count the actual elapsed time", () => {
+  check({
+    "days until monday": "0 days", "hours until monday": "151.9 hours",
+    "days between 2028-12-25 and 5 jan": "11 days", "days between 2026-03-01 and monday": "1 day",
+    "hours from 2027-03-01 to 6am": "6 hours", "days between 2026-03-08 and 2026-03-09": "1 day",
+    "hours between 2026-03-08 and 2026-03-09": "23 hours", "hours between 2026-11-01 and 2026-11-02": "25 hours"
+  })
+})
+
 test("unix timestamps", () => {
+  check({ "unix time -1": "Wednesday, 31 December 1969 at 6:59 PM", "unix timestamp -1": "Wednesday, 31 December 1969 at 6:59 PM" })
   const then = "Tuesday, 14 November 2023 at 5:13 PM", now = String(NOW / 1000)
   check({ "unix 1700000000": then, "1700000000000 to date": then, "unix -1": "Wednesday, 31 December 1969 at 6:59 PM", "now to unix": now, "unix time": now, "unix-7": null, "unix 1e20": null })
 })

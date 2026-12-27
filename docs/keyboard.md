@@ -25,7 +25,13 @@
 | `Ctrl+[`, or `Backspace` in an empty search | Go back |
 | `Shift+Esc` | Go back to the search |
 
+In the actions panel, `↵` runs the highlighted action. The shortcuts beside other actions still work while you filter
+the list. When you go back to the main list, the command you opened stays selected even if it moved into Suggestions.
+
 With List Keys set to `Ctrl J and Ctrl K` in [Settings](settings.md), those two move, and the actions are on `Alt+K`.
+
+Holding a movement key keeps moving. Hold `Ctrl+1` and only the first result opens, even if it leads to another list.
+Press `Ctrl+D` once for each item you want to remove.
 
 The search field edits like any other. Words also move and delete with `Alt` (`Alt+←`, `Alt+Backspace`), `Ctrl+W`
 deletes back to a space, `Ctrl+U` clears it, and `Super+A`, `C`, `X` and `V` work.
@@ -69,9 +75,16 @@ Super+Ctrl+Space (backgrounds) and Super+Ctrl+T (themes) are; for a free key use
 o.rebind("SUPER + CTRL + V", "Clipboard history", hl.dsp.global("hatchway:clipboard"), { submap_universal = true })
 ```
 
-`submap_universal` lets the key work while Hatchway is open too. While it is open, your other Hyprland shortcuts are
-off, so that Super+J and Super+K can move through the list; volume, brightness, media, screenshot, power and lid keys
-still work. A screenshot or recording key of your own counts when its description is “Screenshot” or
-“Screen recording”. If your shortcuts ever stay off after it has closed, press Super+Esc.
+`submap_universal` lets the key work while Hatchway is open too. Hatchway pauses your other Hyprland shortcuts only
+while it has the keyboard, so Super+J and Super+K can move through the list. Volume, brightness, media, screenshot,
+power and lid keys still work. A screenshot or recording key of your own counts when its description is “Screenshot”
+or “Screen recording”.
+
+Hatchway gives itself half a second to show the launcher and get the keyboard. If the display is asleep or
+the monitor scale stays out of sync, it closes and leaves your shortcuts available. If they ever stay off
+after Hatchway has closed, press Super+Esc.
 
 Apps and Omarchy commands that already have a hotkey on your desktop show it in their row.
+Hatchway updates these hints while closed. It watches for Hyprland reloads and changes to your keyboard layout,
+installed apps, default browser and terminal. It also checks once just after you close it, so a binding changed
+without a desktop notification shows up after the next close. It doesn’t poll while idle.

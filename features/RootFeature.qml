@@ -48,6 +48,8 @@ Feature {
         owners[c.id] = f
       })
     })
+    // The old search index can never be reused, even if we stay closed.
+    Matcher.forget(root.all)
     root.all = next
     root.byId = byId
     root.owners = owners
@@ -74,12 +76,14 @@ Feature {
     if (request.view && request.view.kind === "alias") return []
     var query = String(request.query || "")
     var ctx = Object.assign(root.context(), { filter: String(request.filter || "all") })
-    if (query.trim() && ctx.filter === "all") {
+    var trimmed = query.trim()
+    if (trimmed && ctx.filter === "all") {
       ctx.instant = []
       ctx.fallbacks = []
       root.host.features.forEach(function(f) {
-        ctx.instant = ctx.instant.concat(f.instant(query) || [])
-        ctx.fallbacks = ctx.fallbacks.concat(f.fallbacks(query.trim()))
+        var instant = f.instant(query), fallbacks = f.fallbacks(trimmed)
+        if (instant) ctx.instant.push(instant)
+        if (fallbacks.length) ctx.fallbacks.push(...fallbacks)
       })
     }
     return RootSearch.rootSections(root.all, query, ctx, root.deps)
@@ -199,7 +203,7 @@ Feature {
   }
 
   readonly property alias frecency: frecency
-  Store { id: frecency; host: root.host; document: "frecency" }
+  Store { id: frecency; host: root.host; document: "frecency"; onReloaded: root.host.rebuildSoon() }
 
   Component.onCompleted: {
     root.host.register("frecency", {

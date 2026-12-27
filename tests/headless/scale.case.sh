@@ -15,3 +15,15 @@ key Escape
 set_output 1280x800 1
 check "the card is still shown after a change of scale" '[.opened, .contentRevealed, .query] | join(",")' "true,true,fire"
 shot rescaled-1x
+key ctrl+u Down Down Down Down Down Down
+settle
+selected=$(state .selected.itemId)
+set_output 800x300 1
+check "the same result stays visible after shrinking" '.window.height == 300 and .rows[.selectedIndex].rect != null' true
+check "resizing keeps the target of Enter" .selected.itemId "$selected"
+close_launcher
+call settings.updateGeneralSettings '{"uiZoom":1.5}' >/dev/null
+open_view builtin:clipboard-history
+key ctrl+p
+check "the filter fits below the header on a short screen" '.dropdownOpen and .filterInput.activeFocus and (.filterInput.y + .filterInput.height <= .window.height)' true
+exit $headless_fail

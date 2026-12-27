@@ -66,12 +66,16 @@ Feature {
     onDirectoryChanged: refresh()
   }
 
-  // Each script's last run, by path.
+  // Only fullOutput has a view to return to, with Copy Output and Run Again.
   property var runs: ({})
+  property var inlineRuns: ({})
   function start(script, args) {
+    var run = runner.run(script, args)
+    if (script.mode === "inline") scripts.inlineRuns[script.path] = run
+    if (script.mode !== "fullOutput") return
     var last = scripts.runs[script.path]
     if (last && !last.running) last.destroy()
-    scripts.runs = Object.assign({}, scripts.runs, { [script.path]: runner.run(script, args) })
+    scripts.runs = Object.assign({}, scripts.runs, { [script.path]: run })
   }
 
   // What the inline scripts printed, by path.
@@ -82,7 +86,11 @@ Feature {
     onFinished: function(run) {
       var script = run.script, result = ScriptCommands.outcome(run)
       if (script.mode === "inline") {
-        if (result.title !== scripts.lines[script.path]) scripts.lines = Object.assign({}, scripts.lines, { [script.path]: result.title })
+        // A manual run can finish before an earlier automatic refresh.
+        if (scripts.inlineRuns[script.path] === run) {
+          scripts.inlineRuns[script.path] = { startedAt: run.startedAt }
+          if (result.title !== scripts.lines[script.path]) scripts.lines = Object.assign({}, scripts.lines, { [script.path]: result.title })
+        }
       } else if (script.mode === "silent") scripts.host.hud(result.title)
       else if (!run.watched) scripts.host.toast(result.style, result.title)
       if (scripts.runs[script.path] !== run) run.destroy()
@@ -96,10 +104,11 @@ Feature {
     repeat: true
     running: scripts.host.launcherHasKeyboard && source.commands.some(function(c) { return c.mode === "inline" })
     onTriggered: {
-      var due = source.commands.filter(function(c) {
-        var last = scripts.runs[c.path], settings = scripts.host.settings.doc.commands["script:" + c.path]
-        return c.mode === "inline" && !(settings && settings.enabled === false) && (!last || (!last.running && Date.now() - last.startedAt >= c.refreshTime))
-      })[0]
+      var due = source.commands.find(function(c) {
+        if (c.mode !== "inline") return false
+        var last = scripts.inlineRuns[c.path], settings = scripts.host.settings.doc.commands["script:" + c.path]
+        return !(settings && settings.enabled === false) && (!last || (!last.running && Date.now() - last.startedAt >= c.refreshTime))
+      })
       if (due) scripts.start(due, [])
     }
   }

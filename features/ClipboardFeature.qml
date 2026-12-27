@@ -30,8 +30,12 @@ Feature {
   })
 
   readonly property var entries: store.loaded ? store.doc.entries : []
+  // Forget the search on close or as soon as the history changes.
+  readonly property var searchCache: history.host.launcherOpen ? ({ entries: history.entries, titles: [] }) : null
   function opened() { history.prune() }
-  function sections(request) { return ClipboardHistory.sections(history.entries, request.query, request.filter, Date.now(), RootSearch.relativeTime) }
+  function sections(request) {
+    return ClipboardHistory.sections(history.entries, request.query, request.filter, Date.now(), RootSearch.relativeTime, history.searchCache)
+  }
 
   function entryFor(id) {
     var entry = history.entries.find((e) => "clipboard:" + e.id === id && !e.deletedAt)
@@ -43,14 +47,19 @@ Feature {
   function detail(id) { return ClipboardHistory.detail(history.entryFor(id)) }
   function about(id) { return history.detail(id).info }
   function confirmation(action) {
-    return action === "delete-all-entries" ? {
-      title: "Delete All Entries", message: "This removes every unpinned entry from Clipboard History. Pinned entries are kept.", primary: "Delete All", destructive: true
-    } : null
+    if (action !== "delete-all-entries") return null
+    var targets = Object.create(null)
+    history.entries.forEach((e) => { if (!ClipboardHistory.isPinned(e)) targets[e.id] = e.updatedAt })
+    return {
+      title: "Delete All Entries", message: "This removes every unpinned entry from Clipboard History. Pinned entries are kept.", primary: "Delete All", destructive: true, targets: targets
+    }
   }
 
-  function perform(action, id) {
+  function perform(action, id, request) {
     if (action === "delete-all-entries") {
-      history.update((entries) => entries.filter(ClipboardHistory.isPinned))
+      // The same content copied again has the same id, but a new time.
+      var targets = request.confirmation?.targets
+      history.update((entries) => entries.filter((e) => ClipboardHistory.isPinned(e) || (targets && targets[e.id] !== e.updatedAt)))
       return { toast: { style: "success", title: "History cleared" } }
     }
     var e = history.entryFor(id)
@@ -68,12 +77,12 @@ Feature {
       case "save-snippet": return { push: { kind: "snippet", title: "Save as Snippet", snippet: { text: e.text } } }
       case "pin":
       case "unpin":
-        history.update((entries) => ClipboardHistory.setPinned(entries, e.id, action === "pin"))
+        history.update((entries) => ClipboardHistory.setPinned(entries, e.id, action === "pin"), e.id)
         return { toast: { style: "success", title: action === "pin" ? "Pinned" : "Unpinned" } }
       case "delete-entry":
         history.update((entries) => ClipboardHistory.setDeleted(entries, e.id, Date.now()))
         return { toast: { style: "success", title: "Entry deleted", actions: [
-          { id: "undo", title: "Undo", done: "Entry restored", run: () => history.update((entries) => ClipboardHistory.setDeleted(entries, e.id, null)) }
+          { id: "undo", title: "Undo", done: "Entry restored", run: () => history.update((entries) => ClipboardHistory.setDeleted(entries, e.id, null), e.id) }
         ] } }
     }
     throw new Error("Unknown action " + action)
@@ -83,20 +92,39 @@ Feature {
 
   // Applies change(entries) → entries, then retention, and deletes the files
   // no entry uses any more.
-  function update(change) { history.changed(change, store.update) }
+  function update(change, restoreId) { history.changed(change, store.update, restoreId) }
   // The same for what nobody asked for. False if it couldn't be saved.
   function note(change) { return history.changed(change, store.note) }
-  function changed(change, save) {
+  function changed(change, save, restoreId) {
     var before = history.entries
-    if (save(function(doc) { doc.entries = history.pruned(change(doc.entries)).entries }) === false) return false
+    if (save(function(doc) { doc.entries = history.pruned(change(doc.entries), restoreId).entries }) === false) return false
     history.deleteFiles(ClipboardHistory.orphanedPaths(before, history.entries))
     history.host.rowsChanged("clipboard")
     return true
   }
-  function pruned(entries) { return ClipboardHistory.prune(entries, Date.now(), history.config.clipboardHistoryDuration) }
-  function prune() { if (!store.readOnly && history.pruned(history.entries).removed.length) history.note((entries) => entries) }
-  // Until the deleted ones are off the disk too.
-  Timer { running: history.entries.some((e) => e.deletedAt); interval: 10000; repeat: true; onTriggered: history.prune() }
+  function pruned(entries, restoreId) { return ClipboardHistory.prune(entries, Date.now(), history.config.clipboardHistoryDuration, restoreId) }
+  function prune() {
+    if (store.readOnly || !history.pruned(history.entries).removed.length) return true
+    return history.note((entries) => entries)
+  }
+
+  // Wake once when the first Undo expires. Restoring or copying the entry
+  // again can move that deadline or cancel it altogether.
+  readonly property double deleteAt: store.readOnly ? Infinity : ClipboardHistory.nextDeletion(history.entries)
+  onDeleteAtChanged: cleanup.schedule()
+  Timer {
+    id: cleanup
+    function schedule() {
+      cleanup.stop()
+      if (!isFinite(history.deleteAt)) return
+      cleanup.interval = Math.min(2147483647, Math.max(1, history.deleteAt - Date.now()))
+      cleanup.start()
+    }
+    onTriggered: {
+      if (Date.now() < history.deleteAt) cleanup.schedule()
+      else if (!history.prune()) { cleanup.interval = 10000; cleanup.restart() }
+    }
+  }
 
   // Only files inside our clipboard directory, whatever the store says.
   function deleteFiles(paths) {
@@ -165,6 +193,10 @@ Feature {
     id: store
     host: history.host
     document: "clipboard"
+    // changed() replaces the list and every edited entry. Unchanged entries
+    // can be shared with the last successful save, even if this write fails.
+    copyDocument: (doc) => Object.assign({}, doc)
+    onReloaded: history.host.rowsChanged("clipboard")
     // Later, since `entries` doesn't have them yet.
     onLoadedChanged: Qt.callLater(history.prune)
   }

@@ -11,7 +11,7 @@ until you fix it.
 | Key | Default | Does |
 |---|---|---|
 | `webSearches` | `["google", "duckduckgo"]` | Search engines, the first on top |
-| `rootFilter` | `true` | The All / Applications / Commands filter |
+| `rootFilter` | `true` | Turning off the filter button returns search to All. The Applications and Commands shortcuts still work. |
 | `keepVisibleOnFocusLoss` | `false` | Stay open when you click outside |
 | `clipboardHistory` | `true` | Record what you copy |
 | `clipboardHistoryDuration` | `"P1W"` | `P1D`, `P1W`, `P1M`, `P3M`, `P6M`, `P1Y` or `unlimited` |
@@ -23,20 +23,25 @@ until you fix it.
 | `workHoursPerDay` | `8` | For `40 hours in work days` |
 | `remToPxRate` | `16` | For `2 rem to px` |
 
-Window size, zoom, what `Esc` does, how long a closed launcher remembers your search and the list keys aren’t in this
-file; change them in the Settings view.
+In **Settings** you can also change the window size, zoom (80% to 150%), what `Esc` does, how long a closed launcher
+remembers your search and the list keys. Hatchway stores these separately in `settings.json`.
+When you remove a list entry, Undo restores it without overwriting other edits you made to the list.
 
 ## Command line
 
 ```sh
-hatchway toggle | show | hide
-hatchway run <commandId>         # builtin:emoji-picker, app:firefox, omarchy:system.lock …
-hatchway call <method> [json]    # any method of the backend; `hatchway call system.info` lists them
-hatchway doctor                  # what is installed, bound and running, and what isn't
+hatchway toggle
+hatchway show
+hatchway show applications       # only apps for this opening
+hatchway show commands           # only commands for this opening
+hatchway hide
+hatchway run builtin:emoji-picker
+hatchway call system.info        # lists the available backend methods
+hatchway doctor                  # checks the installation, hotkeys and running plugin
 ```
 
-About (`Ctrl+Shift+K`) shows the id of a command. `hatchway run` doesn’t ask first, even for Shut Down.
-`hatchway help` lists the rest.
+About (`Ctrl+Shift+K`) shows the id to use with `hatchway run`. It doesn’t ask first, even for Shut Down.
+Use `hatchway call <method> [json]` for a backend method. `hatchway help` lists the rest.
 
 ## Privacy
 

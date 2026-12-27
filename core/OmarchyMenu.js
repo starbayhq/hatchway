@@ -89,7 +89,8 @@ var VERBS = { "update.process": "Restart", "update.hardware": "Restart", "update
 // Omarchy's items with those words, after the panels that neither it nor the
 // user has an item for.
 function completed(items, userItems) {
-  return PANELS.filter(function(p) { return !items.concat(userItems).some(function(i) { return i.id === p.id || i.action === p.action }) })
+  var all = items.concat(userItems)
+  return PANELS.filter(function(p) { return !all.some(function(i) { return i.id === p.id || i.action === p.action }) })
     .concat(items.map(function(i) { return WORDS[i.id] ? Object.assign({}, i, { aliases: i.aliases.concat(WORDS[i.id]) }) : i }))
 }
 
@@ -103,7 +104,7 @@ function buildTree(defaultItems, userItems) {
       var prior = byId[entry.id]
       if (!prior) {
         order.push(entry.id)
-        byId[entry.id] = Object.assign({ changed: s === 1 }, entry)
+        byId[entry.id] = s === 0 ? entry : Object.assign({ changed: true }, entry)
         continue
       }
       var merged = {}
@@ -124,7 +125,6 @@ function buildTree(defaultItems, userItems) {
   var children = { root: [] }
   for (var j = 0; j < order.length; j++) {
     var item = byId[order[j]]
-    item.order = j
     var parent = byId[item.parent] || item.parent === "root" ? item.parent : "root"
     if (!children[parent]) children[parent] = []
     children[parent].push(item.id)
@@ -132,17 +132,15 @@ function buildTree(defaultItems, userItems) {
   return { items: byId, order: order, children: children }
 }
 
-function breadcrumb(tree, id) {
-  var labels = []
-  var seen = {}
-  var item = tree.items[id]
-  var parent = item ? item.parent : "root"
-  while (parent && parent !== "root" && tree.items[parent] && !seen[parent]) {
-    seen[parent] = true
-    labels.unshift(tree.items[parent].label)
+// A menu can give an item a parent other than the one implied by its id.
+// Use the same path for the subtitle, browsing and searching submenus.
+function menuPath(tree, item) {
+  var path = [], parent = item.parent
+  while (parent && parent !== "root" && tree.items[parent] && path.indexOf(parent) < 0) {
+    path.unshift(parent)
     parent = tree.items[parent].parent
   }
-  return labels
+  return path
 }
 
 function isHidden(guards, id) { return !!(guards && guards.when) && guards.when[id] === false }
@@ -226,7 +224,8 @@ function words(value) {
 // One menu item as a root-search command, its place in the menu as subtitle.
 // Only the top level shows before you type.
 function candidate(tree, item, guards) {
-  var verb = VERBS[item.parent], place = breadcrumb(tree, item.id).concat(verb || []).join(" › ")
+  var path = menuPath(tree, item), verb = VERBS[item.parent]
+  var place = path.map(function(id) { return tree.items[id].label }).concat(verb || []).join(" › ")
   var keywords = item.aliases.map(words).filter(function(k) { return k })
   if (item.title && item.title !== item.label) keywords.push(item.title)
   if (item.description) keywords.push(item.description)
@@ -241,6 +240,7 @@ function candidate(tree, item, guards) {
     keywords: keywords,
     typeLabel: item.kind === "action" ? "Command" : "Menu",
     menuId: item.id,
+    menuPath: path,
     action: item.action,
     changed: !!item.changed,
     target: item.target,
@@ -261,12 +261,7 @@ function candidates(tree, guards, providerRows, hotkeys) {
   }
   for (var menuId in providerRows || {}) {
     if (!tree.items[menuId] || !isVisible(tree, guards, menuId)) continue
-    for (var j = 0; j < providerRows[menuId].length; j++) {
-      var row = providerRows[menuId][j]
-      var withRow = { items: Object.create(tree.items), order: tree.order, children: tree.children }
-      withRow.items[row.id] = row
-      out.push(candidate(withRow, row, guards))
-    }
+    for (var j = 0; j < providerRows[menuId].length; j++) out.push(candidate(tree, providerRows[menuId][j], guards))
   }
   if (hotkeys) out.forEach(function(c) { c.hotkey = hotkeys[c.action] })
   return out
@@ -284,10 +279,17 @@ var CONFIRMATIONS = {
 // out of sight: "node" and ↵ would uninstall it. The others in Remove ask or
 // let you pick.
 function confirmationFor(candidate) {
-  var id = candidate.menuId, isAction = candidate.kind === "omarchy-action"
+  // Custom entries can declare a parent. Keep the id checks too, since a
+  // built-in command can be moved without changing what it does.
+  var id = candidate.menuId, path = candidate.menuPath || [], isAction = candidate.kind === "omarchy-action"
   var c = Object.prototype.hasOwnProperty.call(CONFIRMATIONS, id) ? CONFIRMATIONS[id]
-    : isAction && parentOf(id) === "update.config" ? { title: "Reset " + candidate.title, message: "Omarchy’s defaults replace your configuration. A backup stays next to it.", primary: "Reset" }
-    : isAction && /^remove\..+\./.test(id) ? { title: "Remove " + candidate.title, message: "Are you sure you want to remove it from your computer?", primary: "Remove" }
+    : isAction && (parentOf(id) === "update.config" || path.includes("update.config")) ? {
+      title: "Reset " + candidate.title, primary: "Reset",
+      message: candidate.changed ? "Are you sure you want to reset this configuration?" : "Omarchy’s defaults replace your configuration. A backup stays next to it."
+    }
+    : isAction && (/^remove\..+\./.test(id) || path.slice(0, -1).includes("remove")) ? {
+      title: "Remove " + candidate.title, message: "Are you sure you want to remove it from your computer?", primary: "Remove"
+    }
     : null
   return c ? { title: c.title, message: c.message, primary: c.primary, destructive: true } : null
 }

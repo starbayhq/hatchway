@@ -40,7 +40,7 @@ Item {
       anchors.fill: parent
       enabled: !header.session.atRoot
       cursorShape: Qt.PointingHandCursor
-      onClicked: { header.session.interrupt(); header.session.pop() }
+      onClicked: if (!header.session.dismissPopup()) header.session.pop()
     }
   }
 
@@ -81,6 +81,7 @@ Item {
     active: header.session.argFocus < 0 && !header.session.panelOpen && !header.session.blocked
     allowSpaces: !header.session.spec.oneWord
     placeholder: pillStrip.visible ? "" : header.session.spec.placeholder
+    Accessible.name: header.session.spec.placeholder || "Search"
     font.pixelSize: Math.round(Style.font.heading * 1.15 * Look.zoom)
   }
 
@@ -123,6 +124,7 @@ Item {
           border.color: pill.focused ? Look.accent : Util.alpha(Look.foreground, 0.15)
 
           function press() {
+            if (header.session.dismissPopup()) return
             if (pill.dropdown && pill.focused) header.session.cycleArgument(pill.modelData, 1)
             header.session.interrupt()
             header.session.argFocus = pill.index

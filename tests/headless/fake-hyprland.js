@@ -17,10 +17,15 @@ const workspace = (i) => ({ id: i + 1, name: String(i + 1) })
 const monitors = () => outputs().map((o, i) => ({
   id: i, name: o.name, description: o.name, make: "", model: "", serial: "", width: o.current_mode.width, height: o.current_mode.height,
   refreshRate: 60, x: o.rect.x, y: o.rect.y, activeWorkspace: workspace(i), specialWorkspace: { id: 0, name: "" }, reserved: [0, 0, 0, 0],
-  scale: o.scale, transform: 0, focused: !!o.focused, dpmsStatus: true, vrr: false, disabled: false
+  scale: fs.existsSync(dir + "/stale-scale") ? 1 : o.scale,
+  transform: 0, focused: !!o.focused, dpmsStatus: true, vrr: false, disabled: false
 }))
 
 function answer(request) {
+  if (request.startsWith("event ")) {
+    for (const listener of listeners) listener.write(request.slice(6).trim() + "\n")
+    return "ok"
+  }
   if (request.includes("dispatch")) {
     fs.appendFileSync(dir + "/hypr.log", request + "\n")
     const submap = request.match(/submap\("(\w+)"\)/)

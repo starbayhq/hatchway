@@ -26,6 +26,8 @@ function fold(ch) {
 // The folded text, with the slice of the original each folded unit came from:
 // folding can drop characters (é as e + accent) or add them (ß → ss).
 function folded(text) {
+  // ASCII folds one to one. Its indices already point into the original.
+  if (!/[^\x00-\x7f]/.test(text)) return { text: text.toLowerCase() }
   var out = "", from = [], to = []
   var cluster = 0, previous = ""
   for (var i = 0; i < text.length;) {
@@ -44,7 +46,12 @@ function folded(text) {
   return { text: out, from: from, to: to }
 }
 
-function startsWord(title, at) {
+function span(t, from, to) {
+  return t.from ? [t.from[from], t.to[to - 1]] : [from, to]
+}
+
+function startsWord(title, t, index) {
+  const at = t.from ? t.from[index] : index
   if (at === 0) return true
   var before = title.charAt(at - 1)
   return BREAK.test(before) || (/[a-z0-9]/.test(before) && /[A-Z]/.test(title.charAt(at)))
@@ -53,7 +60,7 @@ function startsWord(title, at) {
 // Where the query appears whole: at a word start if it does anywhere.
 function findWhole(title, t, q) {
   var first = t.text.indexOf(q)
-  for (var at = first; at >= 0; at = t.text.indexOf(q, at + 1)) if (startsWord(title, t.from[at])) return at
+  for (var at = first; at >= 0; at = t.text.indexOf(q, at + 1)) if (startsWord(title, t, at)) return at
   return first
 }
 
@@ -74,7 +81,7 @@ function spell(title, t, letters) {
       scores.push(-Infinity)
       links.push(-1)
       if (t.text.charAt(e) !== ch) continue
-      var own = row === 0 && e === 0 ? 4 : startsWord(title, t.from[e]) ? 3 : 2
+      var own = row === 0 && e === 0 ? 4 : startsWord(title, t, e) ? 3 : 2
       if (!previous) { scores[e] = own; continue }
       var run = e > 0 ? previous[e - 1] : -Infinity
       scores[e] = own + Math.max(run, gapScore)
@@ -106,10 +113,10 @@ function ranges(title, query) {
   const q = folded(query.trim()).text, t = folded(title)
   if (!q) return []
   const whole = findWhole(title, t, q)
-  const hits = whole >= 0 ? q.split("").map((_, i) => whole + i) : spell(title, t, q.replace(SEPARATORS, "")) || []
-
-  let spans = hits.map((h) => [t.from[h], t.to[h]])
+  let spans = whole >= 0 ? [span(t, whole, whole + q.length)]
+    : (spell(title, t, q.replace(SEPARATORS, "")) || []).map((h) => span(t, h, h + 1))
   if (SHAPED.test(title)) spans = wholeWords(title, spans)
+  if (spans.length < 2) return spans
   return spans.reduce((out, span) => {
     const last = out[out.length - 1]
     if (last && span[0] <= last[1]) last[1] = Math.max(last[1], span[1])
@@ -121,6 +128,8 @@ function ranges(title, query) {
 // Text.StyledText would act on tags and entities, end at a NUL and collapse
 // runs of spaces.
 function escape(text) {
+  // Ordinary words with single spaces need none of the replacements below.
+  if (!/^ | {2}|[\x00-\x1f&<>"]|[^\S ]/.test(text)) return text
   return text.replace(/[\u0000-\u0008\u000e-\u001f]/g, "")
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
     .replace(/\s/g, (space, at, all) => (at === 0 || /\s/.test(all.charAt(at - 1)) ? "&nbsp;" : " "))
@@ -139,6 +148,7 @@ function markup(title, spans, color) {
 // "Style › Theme › Night", then the same with leading crumbs dropped, split by
 // U+009C: Text draws the first version that fits, so the end stays readable.
 function crumbs(subtitle) {
+  if (!subtitle.includes(" › ")) return subtitle
   const parts = subtitle.split(" › ")
   return parts.map((_, i) => (i ? "… › " : "") + parts.slice(i).join(" › ")).join("\u009c")
 }

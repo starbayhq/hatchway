@@ -27,39 +27,38 @@ Feature {
     }
   })
 
-  property string raw: ""
-  readonly property var list: Emoji.parse(emoji.raw).list
-  readonly property var entries: Emoji.searchEntries(emoji.list)
-
-  function state(filter) {
-    var doc = store.loaded ? store.doc : { items: {}, pinned: [], skinTone: "none" }
-    var now = Date.now() / 1000
-    var recent = Object.keys(doc.items).sort(function(a, b) { return Frecency.score(doc.items[b].anchor, now) - Frecency.score(doc.items[a].anchor, now) })
-    return { pinned: doc.pinned, recent: recent, tone: doc.skinTone, filter: filter || "all" }
-  }
+  property var list: []
+  readonly property var positions: Emoji.positions(emoji.list)
+  readonly property var history: store.loaded ? store.doc : { items: {}, pinned: [], skinTone: "none" }
 
   function sections(request) {
-    return Emoji.sections(emoji.list, request.query, Object.assign(emoji.state(request.filter), { hits: Matcher.hits(emoji.entries, request.query) }))
+    var doc = emoji.history, now = Date.now() / 1000
+    var scores = Object.create(null), recent = Object.keys(doc.items)
+    recent.forEach(function(s) { scores[s] = Frecency.score(doc.items[s].anchor, now) })
+    recent.sort(function(a, b) { return scores[b] - scores[a] })
+    return Emoji.sections(emoji.list, request.query, {
+      pinned: doc.pinned, recent: recent, tone: doc.skinTone, filter: request.filter,
+      positions: emoji.positions, hits: Matcher.hits(emoji.list, request.query)
+    })
   }
 
   function entryFor(id) {
-    var entry = emoji.list.filter(function(e) { return "emoji:" + e.symbol === id })[0]
+    var entry = emoji.list[emoji.positions[id.slice("emoji:".length)]]
     if (!entry) throw new Error("Unknown emoji " + id.slice("emoji:".length))
     return entry
   }
   function candidateFor(id) {
-    var state = emoji.state()
-    return Emoji.candidate(emoji.entryFor(id), state.tone, state.pinned)
+    return Emoji.candidate(emoji.entryFor(id), emoji.history.skinTone, emoji.history.pinned)
   }
 
-  function actions(id) { return Emoji.actionsFor(emoji.candidateFor(id), emoji.state().tone) }
+  function actions(id) { return Emoji.actionsFor(emoji.candidateFor(id), emoji.history.skinTone) }
   function about(id) { return Emoji.aboutFor(emoji.candidateFor(id), emoji.entryFor(id)) }
   function confirmation(action) {
     return action === "clear-recent" ? { title: "Clear Recently Used", message: "This forgets every emoji you have pasted or copied.", primary: "Clear", destructive: true } : null
   }
 
   function perform(action, id, request) {
-    var symbol = emoji.entryFor(id).symbol, shown = emoji.candidateFor(id)
+    var symbol = emoji.entryFor(id).id, shown = emoji.candidateFor(id)
     if (action.indexOf("tone:") === 0) {
       emoji.setTone(action.slice("tone:".length))
       return { toast: { style: "success", title: "Skin tone set" } }
@@ -106,12 +105,15 @@ Feature {
     return tone
   }
 
-  Store { id: store; host: emoji.host; document: "emoji" }
+  Store { id: store; host: emoji.host; document: "emoji"; onReloaded: emoji.host.rowsChanged("emoji") }
 
   FileView {
     path: decodeURIComponent(Qt.resolvedUrl("../data/emoji.json").toString().replace(/^file:\/\//, ""))
     printErrors: false
-    onLoaded: emoji.raw = text()
+    onLoaded: {
+      emoji.list = Emoji.parse(text()).list
+      path = ""  // The bundled data loads once. Release the file contents.
+    }
     onLoadFailed: console.error("[hatchway] could not read " + path)
   }
 
@@ -120,11 +122,11 @@ Feature {
     emoji.host.register("emojiPicker", {
       search: function(request) { return emoji.sections(request || {}) },
       get: function(request) { return emoji.candidateFor(idOf(request)) },
-      pin: function(request) { emoji.setPinned(emoji.entryFor(idOf(request)).symbol, true); return null },
+      pin: function(request) { emoji.setPinned(emoji.entryFor(idOf(request)).id, true); return null },
       unpin: function(request) { emoji.setPinned(String(request && request.symbol || ""), false); return null },
-      uprank: function(request) { emoji.uprank(emoji.entryFor(idOf(request)).symbol, ""); return null },
+      uprank: function(request) { emoji.uprank(emoji.entryFor(idOf(request)).id, ""); return null },
       resetRanking: function(request) { return emoji.perform("remove-recent", idOf(request), {}) },
-      getSkinTone: function() { return emoji.state().tone },
+      getSkinTone: function() { return emoji.history.skinTone },
       setSkinTone: function(request) { return emoji.setTone(String(request && request.tone || "")) }
     })
   }

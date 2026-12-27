@@ -69,8 +69,11 @@ Item {
   // A row found by its alias marks the badge, not letters of the title. The
   // fallback searches take any query, so nothing in them matched it.
   readonly property bool aliasMatched: row.needle.length > 0 && row.alias.indexOf(row.needle.toLowerCase()) === 0
-  readonly property var titleRanges: row.isItem && row.needle && !row.aliasMatched && row.itemId.indexOf("fallback:") !== 0
-    ? Highlight.ranges(row.title, row.needle) : []
+  readonly property bool fallback: row.itemId.startsWith("fallback:")
+  // Keep the title and its ranges together so reusing a row never formats
+  // a new title with the previous title's ranges.
+  readonly property var match: row.isItem && row.needle && !row.aliasMatched && !row.fallback
+    ? { title: row.title, ranges: Highlight.ranges(row.title, row.needle) } : null
   // With a query every title steps back a little and the matched characters
   // stay at full strength, so a row found by a keyword doesn't stand out.
   readonly property color titleColor: row.needle ? Util.alpha(row.ink, row.selected ? 0.78 : 0.7) : row.ink
@@ -85,10 +88,10 @@ Item {
   // The emoji grid: a tile per emoji, the
   // selected one filled and outlined.
   Repeater {
-    model: row.cells
+    // Keep the tiles when a search just changes which emoji they show.
+    model: row.cells.length
 
     Rectangle {
-      required property var modelData
       required property int index
       readonly property bool current: row.selected && index === row.selectedColumn
       x: index * row.cellWidth + Look.px(3)
@@ -103,7 +106,7 @@ Item {
       Text {
         anchors.centerIn: parent
         textFormat: Text.PlainText
-        text: modelData.symbol
+        text: row.cells[index]?.symbol || ""
         font.pixelSize: Math.round(parent.height * 0.5)
       }
     }
@@ -216,7 +219,7 @@ Item {
     anchors.bottom: parent.bottom
     anchors.bottomMargin: Look.px(6)
     size: Style.font.caption
-    text: row.title
+    text: row.isSection ? row.title : ""
     color: row.ink
     opacity: 0.5
     font.weight: Font.DemiBold
@@ -388,9 +391,9 @@ Item {
         id: titleText
         anchors.verticalCenter: parent.verticalCenter
         // StyledText, since PlainText items per run can't share kerning or one
-        // ellipsis. Highlight.markup escapes every title, marked or not.
+        // ellipsis. Escape every title, marked or not.
         textFormat: Text.StyledText
-        text: Highlight.markup(row.title, row.titleRanges, row.ink)
+        text: !row.isItem ? "" : row.match ? Highlight.markup(row.match.title, row.match.ranges, row.ink) : Highlight.escape(row.title)
         // Set, so right-to-left text stays beside its icon and title.
         horizontalAlignment: Text.AlignLeft
         color: row.titleColor
@@ -420,7 +423,8 @@ Item {
   }
 
   MouseArea {
-    anchors.fill: parent
+    width: row.isGrid ? row.cellWidth * row.cells.length : row.width
+    height: row.height
     enabled: !row.isSection
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor

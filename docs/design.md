@@ -9,6 +9,11 @@ more. It needs nothing that Omarchy doesn’t already install, it takes its colo
 changes, and a key reaches it without starting a program.
 
 Its window is there from the start, transparent and without the keyboard, so opening it only means showing it.
+Hatchway checks Omarchy’s menu again on each opening. If the answers are the same, it can reuse the list it drew
+before you opened it. A new clipboard entry leaves that list alone too.
+
+The card waits for the monitor’s size and scale so the first frame is sharp. Hyprland’s shortcuts stay available
+until the card is visible and has the keyboard. If either takes more than half a second, Hatchway closes.
 
 ## Finding things
 
@@ -26,13 +31,18 @@ Omarchy’s menu alone has almost 500 items, so most of the work is leaving thin
 - A guess at an Omarchy command that acts at once is never under `↵`. It comes last, as “Did you mean…”. `mouse` must
   not install Muse.
 
-Results arrive a few milliseconds after a letter. `↵` in between is answered on the spot, so it never opens the result
-of the letter before.
+The matcher prepares search text as it needs it. Starting in Applications skips the menu and other commands.
+Switching to All fills in the missing entries, and replacing the list discards its old index. The
+[performance tests](performance.md) check both paths over repeated openings.
+
+Root results update as you type. If a file search is still running, `↵` waits for that search. Typing again,
+clicking or leaving the view cancels the pending action.
 
 ## Files without an index
 
-Search Files lists every name with `fd` when you open it and searches that list with `rg`. Even for a large home folder
-that takes a fraction of a second. So there is no index to build, watch or repair, and all that stays on disk is which
+Search Files lists every name with `fd` when you open it and searches that list with `rg`. Closing Hatchway removes the
+temporary list after any scan in progress finishes. Even for a large home folder a scan takes a fraction of a second.
+So there is no index to build, watch or repair, and all that stays on disk is which
 files you opened there, for the recent ones and the order of results. Each is forgotten once it no longer counts, about
 two months after you last opened it, or three if you opened it often. What it can’t do is search inside files.
 
@@ -40,6 +50,8 @@ two months after you last opened it, or three if you opened it often. What it ca
 
 Your history and settings are JSON files in `~/.local/share/hatchway` and `~/.config/hatchway`, one for each kind, that
 only you can read. Writes are atomic. A file that Hatchway can’t read, or that a newer version wrote, is left as it is.
+If a list or one of its entries has the wrong format, Hatchway keeps the last usable copy in memory, or starts
+that list empty. Once you repair the file, saving resumes.
 Nothing is encrypted: Omarchy encrypts the whole disk by default, and a key beside the files would add little.
 
 Other users of a computer can see every program’s arguments. That is why what you type or copy goes to other programs on
