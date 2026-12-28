@@ -217,7 +217,7 @@ function submapBinds(t, omarchy, user) {
   fs.writeFileSync(home + "/omarchy/default/hypr/bindings/media.lua", omarchy)
   fs.writeFileSync(file, setup("--print").stdout)
   fs.writeFileSync(home + "/run.lua", `
-local binds, submap, calls = {}, "", 0
+local binds, submap, calls, layer = {}, "", 0
 hl = {
   dsp = setmetatable({}, { __index = function(_, name) return function(arg) return name .. ":" .. tostring(arg or "") end end }),
   bind = function(keys, action, options)
@@ -230,7 +230,7 @@ hl = {
   -- Like Hyprland's, it takes the chord out of every submap.
   unbind = function(keys) for i = #binds, 1, -1 do if binds[i][2] == keys then table.remove(binds, i) end end end,
   define_submap = function(name, fill) submap = name; fill(); submap = "" end,
-  layer_rule = function() end,
+  layer_rule = function(rule) layer = rule end,
   exec_cmd = function() calls = calls + 1 end,
 }
 o = { bind = function(keys, description, action, options)
@@ -243,6 +243,8 @@ require("default.hypr.bindings.media")
 require("hypr.bindings")
 local own_hl, own_o, before = hl, o, calls
 require("hypr.hatchway")
+assert(layer and layer.match.namespace == "^hatchway$" and layer.no_anim, "Hatchway opens without animating the layer resize")
+assert(layer.blur and layer.ignore_alpha == 0.3, "Glassy windows keep their blur")
 assert(hl == own_hl and o == own_o, "the real hl and o are back")
 assert(calls == before, "nothing but binds ran a second time")
 for _, bind in ipairs(binds) do if bind[1] == "hatchway" then print(table.concat(bind, "\\t", 2)) end end

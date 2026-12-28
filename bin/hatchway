@@ -321,9 +321,9 @@ hl.define_submap("hatchway", function()
     end
   end
 end)
--- Blur behind the launcher; it only shows under Omarchy's Glassy windows,
--- where the card is see-through.
-hl.layer_rule({ match = { namespace = "^hatchway$" }, blur = true, ignore_alpha = 0.3 })
+-- Open in place when the hidden layer expands to fill the screen.
+-- Blur shows through the card with Omarchy's Glassy windows.
+hl.layer_rule({ match = { namespace = "^hatchway$" }, no_anim = true, blur = true, ignore_alpha = 0.3 })
 LUA
 }
 
@@ -391,16 +391,16 @@ plugin_errors() {
         END { for (i = 0; i < n; i++) print errs[i] }'
 }
 
-# Whether it has read its files, which it does a moment after the shell starts.
-# Without them it still answers and searches, but saves nothing.
-backend_ready() {
-  local i ready
+# Give the backend time to read its files. Check the version and readiness
+# from the same reply in case the shell reloads the plugin in the meantime.
+backend_info() {
+  local i reply
   for i in {1..30}; do
-    ready=$(ipc call system.info null 2>/dev/null | jq -r '.data.ready' 2>/dev/null)
-    [[ $ready == false ]] || break
+    reply=$(ipc call system.info null 2>/dev/null) || return 1
+    jq -e '.ok == true and .data.ready == false' <<<"$reply" >/dev/null 2>&1 || break
     sleep 0.1
   done
-  [[ $ready == true ]]
+  jq -ce 'select(.ok == true) | .data | objects' <<<"$reply" 2>/dev/null
 }
 
 cmd_doctor() {
@@ -432,8 +432,24 @@ cmd_doctor() {
   else
     printf '  ok    plugin answers IPC from %s\n' "$loaded"
   fi
-  check "backend answers" bash -c "omarchy-shell $IPC_TARGET call system.info null | grep -q '\"ok\":true'"
-  if backend_ready; then
+  # An in-place update keeps the same directory even while the old code runs.
+  local info running installed version_field='.version | strings | select(length > 0)'
+  if ! info=$(backend_info) || [[ -z $info ]]; then
+    printf '  FAIL  backend answers\n'
+    bad=1
+  elif ! installed=$(jq -er "$version_field" "$repo/manifest.json" 2>/dev/null); then
+    printf '  FAIL  could not read the version from %s/manifest.json\n' "$repo"
+    bad=1
+  elif ! running=$(jq -er "$version_field" <<<"$info"); then
+    printf '  FAIL  backend did not report its version\n        try %s\n' "$retry"
+    bad=1
+  elif [[ $running != "$installed" ]]; then
+    printf '  FAIL  shell is running Hatchway %s (installed %s)\n        run %s\n' "$running" "$installed" "$retry"
+    bad=1
+  else
+    printf '  ok    backend answers (Hatchway %s)\n' "$running"
+  fi
+  if [[ -n $info ]] && jq -e '.ready == true' <<<"$info" >/dev/null; then
     printf '  ok    backend has read its files\n'
   else
     printf '  FAIL  backend has read its files\n        until it has, nothing is saved; try: omarchy restart shell\n'

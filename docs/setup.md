@@ -13,9 +13,11 @@ Press **Ctrl+Alt+Space**. Omarchy keeps Super+Space for its own menu. If `~/.loc
 your own, it stays, and the install says how to run this one.
 
 `hatchway setup hyprland` says what it will change and asks first. It writes `~/.config/hypr/hatchway.lua` and
-adds one `require("hypr.hatchway")` line to `~/.config/hypr/hyprland.lua`. To use another key, edit
-`hatchway.lua`; setup never overwrites it. `hatchway setup hyprland --print` shows the file without changing
-anything, in case you would rather copy the parts you want.
+adds one `require("hypr.hatchway")` line to `~/.config/hypr/hyprland.lua`. Its layer rule keeps Hatchway
+in place when it opens and leaves other desktop animations alone.
+
+To use another key, edit `hatchway.lua`. Setup never overwrites it. Run `hatchway setup hyprland --print`
+to see the file without changing anything.
 
 ## Update
 
@@ -25,7 +27,8 @@ omarchy restart shell
 ```
 
 Until the restart the old version keeps running. If you update all plugins at once, a notification reminds you, and a
-click on it restarts the shell.
+click on it restarts the shell. Run `hatchway doctor` to check which version is running. If it differs from the
+installed version, the command shows both versions and tells you how to load the installed one.
 
 ## Remove
 
