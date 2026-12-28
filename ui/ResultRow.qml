@@ -320,11 +320,12 @@ Item {
     Row {
       id: marks
       anchors.right: labelColumn.left
-      anchors.rightMargin: Look.px(10)
+      anchors.rightMargin: Look.px(hotkeyHint.visible && !row.typeLabel ? 6 : 10)
       anchors.verticalCenter: parent.verticalCenter
       spacing: Look.px(8)
 
       KeyHint {
+        id: hotkeyHint
         visible: row.hotkey.length > 0 && !row.narrow
         anchors.verticalCenter: parent.verticalCenter
         opacity: 0.7

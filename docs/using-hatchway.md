@@ -12,7 +12,8 @@ search, a quicklink, Search Files or [Logbook](#add-to-logbook). A dot under an 
 
 - **Applications.** Press `↵` to switch to the app’s most recently used window or start it if none is open.
   `Shift+↵` asks for a new window. Hatchway recognizes terminal apps that Omarchy names after their command
-  and web apps that specify a browser profile.
+  and web apps that specify a browser profile. Desktop shortcuts appear on the right. Hold `Ctrl` to see
+  the result numbers beside them.
 - **Short lists.** What you opened before for the same text comes first, and what you use a lot moves up. The starts of words
   (`gc` or `gchr` for Google Chrome) and other spaces (`wifi`, `fire fox`) count too. Typos and shortened words
   (`nvim`) only show when nothing matches clearly, and at most 20 results do. A guess at something in
