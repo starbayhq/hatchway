@@ -49,3 +49,11 @@ test("a list has a title row per section and one shape for every row", () => {
   assert.equal(new Set([...list, ...grid].map((r) => Object.entries(r).map(([k, v]) => k + ":" + typeof v).join())).size, 1)
   assert.deepEqual([find(list, "c"), find(grid, "calc"), find(grid, "c"), find(grid, "zz")], [{ index: 3, column: 0 }, { index: 1, column: 1 }, { index: 2, column: 0 }, { index: -1, column: 0 }])
 })
+
+test("only the matching command highlights its title, even with an identically named fallback", () => {
+  const rows = layout([
+    { id: "results", rows: [{ id: "builtin:search-files", title: "Search Files" }] },
+    { id: "fallback-commands", rows: [{ id: "files:search", title: "Search Files" }, { id: "logbook:draft:1", title: "Add to Logbook", manual: true }] }
+  ], {})
+  assert.deepEqual(rows.filter(r => r.rowKind === "item").map(r => [r.fallback, r.risky]), [[false, false], [true, false], [true, true]])
+})

@@ -28,6 +28,11 @@ PanelWindow {
     shown: window.shown
     onDismissRequested: window.dismissRequested()
     onPointerReset: pointerGate.reset()
+    onPreviewScrolled: function(steps) { detailPane.scroll(steps) }
+    onInfoScrolled: function(steps) {
+      var panel = session.alert ? confirmation : session.popup === "keys" ? guide : about
+      if (panel.item) panel.item.scroll(steps)
+    }
     onReveal: function(index, first) {
       list.positionViewAtIndex(index, ListView.Contain)
       if (first) list.positionViewAtBeginning()
@@ -76,7 +81,11 @@ PanelWindow {
   // handleWaylandSync), and the launcher would show but take no keys. The card
   // waits for it too: the frame that shows it also sends the request.
   property bool releasing: false
-  onHasKeyboardChanged: if (!window.hasKeyboard) window.releasing = false
+  onHasKeyboardChanged: if (!window.hasKeyboard) {
+    window.releasing = false
+    // A key waiting on a lookup belongs to the previous keyboard grab.
+    if (window.shown) session.later = []
+  }
   // Keep enough space for the warm card, without retaining screen-sized
   // buffers while idle. When shown the layer covers the whole output again
   // to catch clicks outside the card. Wait for that size before revealing it.
@@ -101,17 +110,14 @@ PanelWindow {
   WlrLayershell.layer: WlrLayer.Overlay
   WlrLayershell.keyboardFocus: window.shown && !window.releasing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-  // A sleeping output can leave us without the keyboard. A stale monitor
-  // scale can give us the keyboard without ever showing the card.
+  // A sleeping output or another overlay can leave us without the
+  // keyboard. A stale scale can leave us with it but no visible card.
   readonly property bool ownsSubmap: window.usingHyprland && window.shown && !window.releasing
     && window.hasKeyboard && window.contentRevealed
-  onOwnsSubmapChanged: {
-    if (window.ownsSubmap) focusTimeout.stop()
-    window.setSubmap(window.ownsSubmap ? "hatchway" : "reset")
-  }
+  onOwnsSubmapChanged: window.setSubmap(window.ownsSubmap ? "hatchway" : "reset")
   Timer {
-    id: focusTimeout
     interval: 500
+    running: window.usingHyprland && window.shown && !window.ownsSubmap
     onTriggered: if (window.shown && !window.ownsSubmap) window.dismissRequested()
   }
   // Hyprland keeps a submap even if the shell that requested it crashes.
@@ -126,14 +132,12 @@ PanelWindow {
       // An early opening takes the place of the hidden draw.
       warmUp.cancelled = true
       warmUp.drawing = false
-      if (window.usingHyprland) focusTimeout.restart()
       window.expanded = true
       window.mapOnFocusedScreen()
       // The first scale change can predate Hyprland's monitor list.
       if (!window.scaleReady) Hyprland.refreshMonitors()
       glassToggle.reload()
     } else {
-      focusTimeout.stop()
       window.releasing = window.hasKeyboard
       arrive.complete()
     }
@@ -161,7 +165,6 @@ PanelWindow {
     Qt.callLater(function() { if (window.contentReady) window.firstLayout = false })
   readonly property bool contentRevealed: window.contentReady && !window.firstLayout
     && window.contentItem.width === window.width && window.contentItem.height === window.height
-  onContentRevealedChanged: if (!window.contentRevealed && window.shown && window.usingHyprland) focusTimeout.restart()
   // Live monitor scaling emits no Hyprland event, so refresh the cached scale.
   onDevicePixelRatioChanged: if (window.usingHyprland) Hyprland.refreshMonitors()
   // Also what keeps the mapped surface blank while hidden: contentReady needs shown.
@@ -338,6 +341,9 @@ PanelWindow {
       }
 
       DetailPane {
+        id: detailPane
+        scrollable: !!session.spec.scrollPreview
+        previewId: scrollable && session.shown && session.selectedRow ? session.selectedRow.itemId : ""
         visible: session.split && session.rows.count > 0 && !!detail
         anchors.left: list.right
         anchors.right: parent.right
@@ -370,7 +376,7 @@ PanelWindow {
       anchors.leftMargin: card.borderLeft
       anchors.rightMargin: card.borderRight
       height: window.footerHeight
-      title: session.grid && session.selectedRow ? session.selectedRow.title : session.view.title
+      title: session.grid && session.selectedRow ? session.selectedRow.title : session.spec.title || session.view.title
       loading: window.busy && !loadingDelay.running
       toast: session.toast
       action: session.primary
@@ -386,10 +392,11 @@ PanelWindow {
     // The searchable popups: what fills each, and where it hangs.
     component Popup: Loader {
       required property string kind
-      property string placeholder: "Search for actions…"
+      property string placeholder: "Search actions or shortcuts…"
       property string emptyText: "No actions found"
       property var actions: []
-      active: session.popup === kind
+      active: session.panelKind === kind
+      visible: session.popup === kind
       z: 10
       onItemChanged: {
         if (item) session.popupPanel = item
@@ -407,6 +414,8 @@ PanelWindow {
     Popup {
       kind: "actions"
       actions: session.actions
+      emptyText: session.searchPending ? "Waiting for results…" : session.actions.length ? "No actions found"
+        : session.emptyInfo?.action?.id === "retry" ? "Press Enter to retry" : "No result selected"
       width: window.popupWidth(340)
       anchors.right: parent.right
       anchors.rightMargin: card.borderRight + Look.px(10)
@@ -437,8 +446,11 @@ PanelWindow {
       anchors.bottomMargin: Look.px(6)
     }
 
-    Loader {
-      active: session.popup === "about"
+    // Keep a long About page at its reading position during a visit to F1.
+    component Details: Loader {
+      required property string kind
+      visible: session.popup === kind
+      active: visible || session.panelKind === kind
       z: 10
       width: window.popupWidth(400)
       anchors.right: parent.right
@@ -446,17 +458,23 @@ PanelWindow {
       anchors.bottom: footer.top
       anchors.bottomMargin: Look.px(6)
       sourceComponent: InfoPanel {
-        title: session.selectedRow ? session.selectedRow.title : ""
-        rows: session.aboutRows
+        keys: parent.kind === "keys"
+        title: keys ? "Keyboard Shortcuts" : session.selectedRow ? session.selectedRow.title : ""
+        rows: keys ? session.keyGuide() : session.aboutRows
+        maximumHeight: window.fullHeight - window.footerHeight - Look.px(16)
       }
     }
+    Details { id: about; kind: "about" }
+    Details { id: guide; kind: "keys" }
 
     Loader {
+      id: confirmation
       active: !!session.alert
       z: 20
       anchors.fill: parent
       sourceComponent: Alert {
         spec: session.alert ? session.alert.spec : null
+        canConfirm: session.canConfirm
         onConfirmed: session.confirmAlert()
         onCancelled: session.alert = null
       }

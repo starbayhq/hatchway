@@ -10,9 +10,12 @@ function parentOf(id) {
   return dot < 0 ? "root" : id.slice(0, dot)
 }
 
+function terms(value) {
+  return Array.isArray(value) ? value.filter(function(a) { return typeof a === "string" && a })
+    : (typeof value === "string" && value ? [value] : [])
+}
+
 function normalizeItem(id, raw) {
-  var aliases = Array.isArray(raw.aliases) ? raw.aliases.filter(function(a) { return typeof a === "string" && a })
-    : (typeof raw.aliases === "string" && raw.aliases ? [raw.aliases] : [])
   return {
     id: id,
     parent: typeof raw.parent === "string" ? raw.parent : parentOf(id),
@@ -25,7 +28,8 @@ function normalizeItem(id, raw) {
     action: String(raw.action || ""),
     target: String(raw.target || ""),
     provider: String(raw.provider || ""),
-    aliases: aliases,
+    aliases: terms(raw.aliases),
+    searchTerms: terms(raw.searchTerms),
     when: String(raw.when || ""),
     checked: String(raw.checked || ""),
     disabled: String(raw.disabled || "")
@@ -94,7 +98,18 @@ function completed(items, userItems) {
     .concat(items.map(function(i) { return WORDS[i.id] ? Object.assign({}, i, { aliases: i.aliases.concat(WORDS[i.id]) }) : i }))
 }
 
-function buildTree(defaultItems, userItems) {
+// Translate only the shipped text, before applying the user's own labels.
+// A catalog never supplies an action, a condition or an ID.
+function translated(item, text) {
+  if (!text) return item
+  var result = Object.assign({}, item)
+  for (var key of ["label", "title", "description"])
+    if (typeof text[key] === "string" && text[key].trim()) result[key] = text[key]
+  if (result.label !== item.label) result.englishLabel = item.label
+  return result
+}
+
+function buildTree(defaultItems, userItems, catalog) {
   var byId = {}
   var order = []
   var sources = [defaultItems || [], userItems || []]
@@ -104,7 +119,7 @@ function buildTree(defaultItems, userItems) {
       var prior = byId[entry.id]
       if (!prior) {
         order.push(entry.id)
-        byId[entry.id] = s === 0 ? entry : Object.assign({ changed: true }, entry)
+        byId[entry.id] = s === 0 ? translated(entry, catalog && catalog[entry.id]) : Object.assign({ changed: true }, entry)
         continue
       }
       var merged = {}
@@ -116,6 +131,7 @@ function buildTree(defaultItems, userItems) {
         var isDefault = Array.isArray(value) ? value.length === 0 : value === blank[f]
         if (!isDefault) merged[f] = value
       }
+      if (entry.label !== blank.label) delete merged.englishLabel
       merged.kind = merged.action ? "action" : (merged.target ? "link" : "menu")
       merged.changed = merged.action !== prior.action
       byId[entry.id] = merged
@@ -223,8 +239,13 @@ function words(value) {
 // Only the top level shows before you type.
 function candidate(tree, item, guards, path) {
   var verb = VERBS[item.parent]
-  var place = path.map(function(id) { return tree.items[id].label }).concat(verb || []).join(" › ")
-  var keywords = item.aliases.map(words).filter(function(k) { return k })
+  var englishPlace = ""
+  var place = path.map(function(id) {
+    var parent = tree.items[id]
+    if (parent.englishLabel) englishPlace += (englishPlace ? " › " : "") + parent.englishLabel
+    return parent.label
+  }).concat(verb || []).join(" › ")
+  var keywords = item.aliases.concat(item.searchTerms).map(words).filter(function(k) { return k })
   if (item.title && item.title !== item.label) keywords.push(item.title)
   if (item.description) keywords.push(item.description)
   if (verb) keywords.push(verb + " " + item.label.replace("-", ""))
@@ -233,8 +254,10 @@ function candidate(tree, item, guards, path) {
     type: "command",
     kind: item.kind === "action" ? "omarchy-action" : (item.kind === "link" ? "omarchy-link" : "omarchy-menu"),
     title: item.label,
+    englishTitle: item.englishLabel || "",
     subtitle: place || "Omarchy",
     place: place,
+    englishPlace: englishPlace,
     keywords: keywords,
     typeLabel: item.kind === "action" ? "Command" : "Menu",
     menuId: item.id,

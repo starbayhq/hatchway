@@ -89,7 +89,7 @@ Rectangle {
     HintButton {
       objectName: "primaryButton"
       visible: footer.action !== null
-      title: footer.action ? footer.action.title : ""
+      title: !footer.action ? "" : footer.width <= Look.px(440) && footer.action.shortTitle ? footer.action.shortTitle : footer.action.title
       keys: "↵"
       // On a narrow card the mark and the toast's button keep their place.
       maximumWidth: Math.min(footer.width * 0.4, footer.width - status.x * 2 - mark.width - (actionsButton.visible ? actionsButton.width : 0) - Look.px(16)

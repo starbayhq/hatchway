@@ -16,6 +16,9 @@ Feature {
     { id: "builtin:script-commands-folder", title: "Open Script Commands Folder", keywords: ["script"] }
   ].map(function(c) { return RootSearch.command(Object.assign({ browsable: false, glyph: "\uf120" }, c)) }))   // nf-fa-terminal
 
+  // An inline result can change without changing the command.
+  onCandidatesChanged: scripts.trackTargets((old, c) => old.script === c.script || JSON.stringify(old.script) === JSON.stringify(c.script))
+
   function opened() { source.refresh() }
 
   readonly property var editAction: ({ id: "edit-script", title: "Edit Script", shortcut: "Ctrl E", section: "script", icon: "edit" })
@@ -26,6 +29,8 @@ Feature {
   function commandAbout(candidate) { return candidate.script ? [{ label: "Script", value: candidate.script.path }, { label: "Mode", value: candidate.script.mode }] : [] }
 
   function argumentsFor(candidate, request) {
+    if (source.scanning) throw new Error("Still checking scripts. Try again.")
+    scripts.checkTarget(candidate, request, scripts.changed)
     var args = ScriptCommands.argv(candidate.script, request.arguments || {})
     if (args.error) throw new Error(args.error)
     return args.argv

@@ -9,11 +9,13 @@ function state(glyph, title, message, action) {
 
 // `empty` is the view's wording: {glyph, title, message, action, noMatchTitle,
 // noMatchMessage, showAll, filterMessage, filterNoMatchMessage}. ctx: {query,
-// filter, filterTitle, loading, prompt}. The query is never repeated back: it
+// filter, filterTitle, loading, prompt, searchError}. The query is never repeated back: it
 // is right there in the search field. ↵ runs the action, as it does a row's.
 function forView(empty, ctx) {
   if (ctx.prompt) return state(empty.glyph, empty.title, empty.message)
   if (ctx.loading) return state("", "Loading…")
+  if (ctx.searchError) return state(empty.glyph, ctx.searchError, empty.message,
+    empty.retry ? { id: "retry", title: "Retry", shortcut: "↵" } : null)
   const searching = ctx.query.trim() !== ""
   if (ctx.filter !== "all") {
     const showAll = { id: "show-all", title: empty.showAll, shortcut: "↵" }

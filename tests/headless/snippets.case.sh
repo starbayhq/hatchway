@@ -170,4 +170,57 @@ check "the repaired list reloads" .selected.title "Second repaired"
 key ctrl+d
 check_output "deleting works again for just the selected row" '["first"]' jq -c '[.snippets[].id]' "$db/snippets.json"
 
+echo "a rename changes the order of the list"
+jq '.snippets += [{id:"other",title:"Yankee",text:"other"}]' "$db/snippets.json" >"$db/new" && mv "$db/new" "$db/snippets.json"
+open_view builtin:search-snippets
+check "two snippets are in name order" '[.rows[].title] | join("|")' "Salutation|Yankee"
+key ctrl+r ctrl+a
+type_text Zulu
+key Return
+check "the renamed snippet stays selected in its new position" '[.selected.itemId,.selectedIndex] | join("|")' "snippet:first|1"
+key ctrl+r ctrl+a
+type_text Draft
+jq '.snippets[].title += " edited"' "$db/snippets.json" >"$db/new" && mv "$db/new" "$db/snippets.json"
+edited() { call rootSearch.search '{"view":{"kind":"snippets"}}' | jq -r '.data[0].rows[0].title'; }
+check_output "another edit arrived" "Yankee edited" edited
+key Return
+check "the conflict keeps the draft open" '[.view,.query,.toast.style] | join("|")' "snippet|Draft|failure"
+check_output "the newer name survives" "Zulu edited" jq -r '.snippets[0].title' "$db/snippets.json"
+
+echo "a template changes while filling in its argument"
+key Escape
+check "the renamed template is still selected" .selected.title "Zulu edited"
+printf 'untouched' | set_clipboard
+key Return
+type_text Ada
+template_for() { call rootSearch.search '{"query":"edited"}' | jq -r --arg id "snippet:$1" '.data[].rows[] | select(.id == $id) | .snippet.text'; }
+replacement='Send {argument name="name"}'
+jq --arg text "$replacement" '.snippets[0].text = $text' "$db/snippets.json" >"$db/new" && mv "$db/new" "$db/snippets.json"
+check_output "the same field now belongs to a different template" "$replacement" template_for first
+key ctrl+Return
+check "the old argument cannot be sent to the new template" '[.opened,.toast.title,.argValues.name] | join("|")' 'true|Snippet changed. Select it again.|Ada'
+check_output "nothing was copied" untouched get_clipboard
+key Return
+check "pasting the changed template is blocked too" '[.opened,.argFocus] | join("|")' 'true|0'
+check_background "nothing was pasted" ""
+key Escape
+check "leaving the field drops the old value" '.argValues.name // "empty"' empty
+key Return
+type_text Bea
+jq '.snippets[1].text = "elsewhere"' "$db/snippets.json" >"$db/new" && mv "$db/new" "$db/snippets.json"
+check_output "a different template changed" elsewhere template_for other
+key ctrl+Return
+check_output "an unrelated edit leaves the argument usable" "Send Bea" get_clipboard
+
+close_launcher
+open_view builtin:search-snippets
+type_text "Zulu edited"
+key ctrl+Return
+check "Copy can ask for a missing answer" .argFocus 0
+type_text Carl
+key Return
+check_output "Enter finishes the copy" "Send Carl" get_clipboard
+check_output "the writer finished" true request '{"op":"scriptsIdle"}'
+check_background "Copy never became Paste" ""
+
 exit $headless_fail

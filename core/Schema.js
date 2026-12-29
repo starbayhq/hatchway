@@ -21,7 +21,7 @@ var documents = {
   emoji: { file: "emoji.json", empty: { items: {}, pinned: [], skinTone: "none" } },
   // Newest first (ClipboardHistory.add).
   clipboard: { file: "clipboard.json", empty: { entries: [] } },
-  // Oldest first: {id, title, link}.
+  // Oldest first: {id, title, link, tags?}.
   quicklinks: { file: "quicklinks.json", empty: { quicklinks: [] } },
   // Oldest first: {id, title, text}.
   snippets: { file: "snippets.json", empty: { snippets: [] } }
@@ -58,11 +58,13 @@ function usable(doc, name) {
           && (visit.searchTerms === undefined || rows(visit.searchTerms, ["term"])))
     case "snippets": return rows(doc.snippets, ["id", "title", "text"])
     case "quicklinks": return rows(doc.quicklinks, ["id", "title", "link"])
+      && doc.quicklinks.every((q) => q.tags === undefined || strings(q.tags))
     case "calculator": return rows(doc.history, ["id", "query", "result", "copy"]) && doc.history.every((h) => Number.isFinite(h.createdAt))
     case "clipboard":
       // Older file-backed images have no text field.
       return rows(doc.entries, ["id", "hash", "type"]) && doc.entries.every((e) =>
         (typeof e.text === "string" || (e.type === "image" && e.path && e.text == null))
+        && (e.name === undefined || typeof e.name === "string")
         && Number.isFinite(e.updatedAt) && (e.deletedAt == null || Number.isFinite(e.deletedAt)) && (e.pinned == null || Number.isFinite(e.pinned))
         && (e.restoredAt == null || Number.isFinite(e.restoredAt)) && strings(e.categories) && e.categories.length && (!e.path || typeof e.path === "string"))
   }

@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.Commons
 import "../core/OmarchyMenu.js" as OmarchyMenu
 
 // Omarchy's menu file and the user's additions to it, which of their conditions
@@ -11,7 +12,18 @@ Item {
   readonly property string omarchyPath: Quickshell.env("OMARCHY_PATH") || "/usr/share/omarchy"
   property var defaultItems: []
   property var userItems: []
-  readonly property var tree: OmarchyMenu.buildTree(OmarchyMenu.completed(source.defaultItems, source.userItems), source.userItems)
+  // Older shells only have the English menu. Let the shell watch the choice
+  // of language and read just the corresponding menu catalog.
+  readonly property string language: typeof I18n === "undefined" ? "en" : I18n.language
+  readonly property var catalog: source.language === "en" ? null : I18n.parseCatalog(catalogFile.text())
+  FileView {
+    id: catalogFile
+    path: source.language === "en" ? "" : source.omarchyPath + "/default/i18n/" + source.language + "/menu.json"
+    printErrors: false
+    watchChanges: true
+    onFileChanged: reload()
+  }
+  readonly property var tree: OmarchyMenu.buildTree(OmarchyMenu.completed(source.defaultItems, source.userItems), source.userItems, source.catalog)
   // Keep the same candidates when an opening gets the same answers. The
   // shell checks conditions in parallel, so only their order may differ.
   property string guardRecords: ""
@@ -29,6 +41,14 @@ Item {
   function refresh() {
     if (stock.model) source.check(guardProc, source.guardScript)
     source.check(providerProc, OmarchyMenu.providerScript)
+  }
+
+  // On opening, the menu still shows its last answers. Only a condition
+  // that can hide or disable this particular action should hold up Enter.
+  function checkingAction(candidate) {
+    if (!guardProc.running) return false
+    var items = source.tree.items, item = items[candidate.menuId]
+    return !!(item?.disabled || item?.when || candidate.menuPath.some(id => items[id]?.when))
   }
 
   // Compile the checks once per menu, then run them on every opening.
@@ -90,10 +110,12 @@ Item {
     }
   }
 
-  function parse(text, path) {
+  // As in Omarchy, a read during a save must not drop a user's overrides.
+  // Only the extension can legitimately be empty.
+  function parse(text, path, previous, required) {
     var parsed = OmarchyMenu.parse(text)
     if (parsed.error) console.warn("[hatchway] ignoring unreadable " + path + ": " + parsed.error)
-    return parsed.items
+    return parsed.error || (required && !parsed.items.length) ? previous : parsed.items
   }
 
   FileView {
@@ -101,7 +123,7 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: source.defaultItems = source.parse(text(), path)
+    onLoaded: source.defaultItems = source.parse(text(), path, source.defaultItems, true)
     onLoadFailed: console.error("[hatchway] no Omarchy menu at " + path)
   }
 
@@ -110,7 +132,7 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: source.userItems = source.parse(text(), path)
+    onLoaded: source.userItems = source.parse(text(), path, source.userItems, false)
     onLoadFailed: if (source.userItems.length) source.userItems = []
   }
 }

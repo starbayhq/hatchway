@@ -26,10 +26,10 @@ function layout(sections, spec) {
   let under = ""
   function add(kind, id, c, cells) {
     out.push({
-      rowKind: kind, itemId: id, title: c.title || "", subtitle: c.subtitle || "", typeLabel: c.typeLabel || "",
+      rowKind: kind, itemId: id, title: c.title || "", subtitle: c.displaySubtitle || c.subtitle || "", typeLabel: c.typeLabel || "",
       glyph: c.glyph || "", glyphFont: c.glyphFont || "", iconName: c.iconName || "", iconless: !!spec.iconless,
-      alias: c.alias || "", hotkey: c.hotkey || "", completion: c.completion || "", targetUrl: c.url || "",
-      checked: !!c.checked, disabled: !!c.disabled, risky: under === "guesses" || !!c.manual,
+      alias: c.alias || "", hotkey: c.hotkey || "", completion: c.completion || "", targetKey: c.targetKey || c.url || "",
+      checked: !!c.checked, disabled: !!c.disabled, risky: under === "guesses" || !!c.manual, fallback: under === "fallback-commands",
       // No star on what is already under Favorites.
       favorite: (typeof c.favoriteOrder === "number" && under !== "favorites") || !!c.pinned,
       calcInput: c.calcInput || "", calcInputCaption: c.calcInputCaption || "", calcResult: c.calcResult || "", calcResultCaption: c.calcResultCaption || "",

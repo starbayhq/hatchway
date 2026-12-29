@@ -54,6 +54,60 @@ test("a query or fragment after a port still makes a web quicklink", () => {
   assert.deepEqual(Web.parseTarget("localhost:3000?find={query}"), { link: "http://localhost:3000?find={query}" })
   assert.deepEqual(Web.parseTarget("example.com:8443#section"), { link: "https://example.com:8443#section" })
   assert.deepEqual(Web.parseTarget("tel:1234"), { link: "tel:1234" })
+  assert.deepEqual(Web.parseTarget("org.example.app://project"), { link: "org.example.app://project" })
+  for (const link of ["org.example.notes:/note/123", "com.example.launcher:open?file=guide"])
+    assert.deepEqual(Web.parseTarget(link), { link })
+  assert.deepEqual(Web.parseTarget("example.org/help pages/{topic}"), { link: "https://example.org/help%20pages/{topic}" })
+  assert.deepEqual(Web.parseTarget("localhost:{port}/docs"), { link: "http://localhost:{port}/docs" })
+  for (const link of ["localhost:bad", "example.org:80oops/docs", "example.org:-1", "example .org/docs", "https://a\\b@c.org"])
+    assert.ok(Web.parseTarget(link).error, link)
+})
+
+test("local addresses accept bracketed IPv6 and check IP literals with or without a scheme", () => {
+  for (const host of ["[::1]", "[2001:db8:2::]", "[::ffff:127.0.0.1]", "[1:2:3:4:5:6:7:8]", "127.0.0.1"]) {
+    const link = host + ":8080/docs"
+    assert.deepEqual(Web.parseAddress(link), { url: "http://" + link, sure: true })
+    assert.deepEqual(Web.parseTarget(link), { link: "http://" + link })
+    assert.deepEqual(Web.parseAddress("https://" + link), { url: "https://" + link, sure: true })
+  }
+  for (const host of ["[::a::b]", "[::1", "[abcd]", "[:::]", "[::999.0.0.1]", "[::ffff:010.1.0.1]", "[12345::1]", "[1:2:3:4:5:6:7:8::]", "256.0.0.1"]) {
+    for (const link of [host, "https://" + host + "/test"]) {
+      assert.equal(Web.parseAddress(link), null, link)
+      assert.ok(Web.parseTarget(link).error, link)
+    }
+  }
+})
+
+test("quicklinks show the host and port without making paths, queries or user info searchable", () => {
+  for (const [link, host, keyword] of [
+    ["https://www.example.org/docs/{query}?from=work", "www.example.org", "example.org"],
+    ["https://someone@example.org:8443/{project}", "example.org:8443", "example.org"],
+    ["http://[::1]:8080/{query}", "[::1]:8080", "[::1]"]
+  ]) {
+    const q = { id: "a", title: "Docs", link }
+    const row = Web.quicklinkCandidate(q)
+    assert.equal(row.displaySubtitle, host)
+    assert.equal(Web.quicklinkFallback(q).subtitle, host)
+    assert.equal(row.subtitle, "Quicklink")
+    assert.deepEqual(row.keywords, [keyword])
+  }
+  assert.equal(Web.quicklinkCandidate({ link: "~/Documents" }).displaySubtitle, "")
+})
+
+test("quicklink tags preserve the first spelling and narrow a search alone or with a title", () => {
+  const Matcher = require("../core/Matcher.js")
+  const tags = Web.parseTags(" Work, #work, , Store,   Read   Later, #, STORE ")
+  assert.deepEqual(tags, ["Work", "Store", "Read Later"])
+  assert.deepEqual(Web.parseTags(" , "), [])
+  const q = { title: "Issues", link: "https://example.org/{id}", tags }
+  const items = [Web.quicklinkCandidate({ ...q, id: "a" }), Web.quicklinkCandidate({ ...q, id: "b", tags: ["Home"] })]
+  assert.equal(items[0].displaySubtitle, "example.org · #Work #Store #Read Later")
+  assert.equal(Web.quicklinkFallback(q).subtitle, items[0].displaySubtitle)
+  const found = query => Object.keys(Matcher.hits(items, query))
+  for (const query of ["store", "#STORE", "#Work issues", "issues #read later", "#store #work"])
+    assert.deepEqual(found(query), ["quicklink:a"], query)
+  assert.deepEqual(found("#home"), ["quicklink:b"])
+  assert.deepEqual(found("#store #home"), [])
 })
 
 test("placeholders are asked for once each and filled in encoded", () => {

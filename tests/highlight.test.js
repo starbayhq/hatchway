@@ -20,6 +20,11 @@ test("the letters that matched are marked, by word and never through a character
     ["FIR", "[Fir]efox"], ["se", "Mouse [Se]ttings"], ["lw", "[L]ibreOffice [W]riter"], ["libre writer", "[Libre]Office [Writer]"], ["night light", "[Nightlight]"],
     ["ch", "Archive [Ch]at"], ["Æ", "[Ae]gis"], ["ss", "Stra[ß]e"], ["sf", "[S]traße [F]inder"], ["दी मू", "[हिन्दी मूल]"],
     ["cafe", "[Café] Bar"], ["cafe", "[Cafe\u0301] Bar"], ["stras", "[Straß]e"], ["irefox", "𝔉[irefox]"], ["👩", "[👩‍💻] Coder"], ["ह", "[हिन्दी] मूल"],
+    ["files search", "[Search] [Files]"], ["write ed", "Text [Ed]itor"], ["web fire", "[Fire]fox"],
+    ["ba   cafe", "[Cafe\u0301] [Ba]r"], ["writer of", "Libre[Of]fice [Writer]"], ["strasse", "[Straẞe]"],
+    ["ecl ecl", "[Écl]air"], ["art bar", "[Bar] Cart"], ["web browser", "Firefox"],
+    ["ΕΦΑΡΜΟΓΕΣ", "[Εφαρμογές]"], ["κόσμος", "[ΚΟΣΜΟΣ]"],
+    ["wi-fi", "[Wi‑Fi]"], ["wi‑fi", "[Wi-Fi]"], ["text\u00a0editor", "[Text Editor]"], ["text editor", "[text\u202feditor]"],
     ["browser", "Firefox"], ["firefoc", "Firefox"], ["rx", "Firefox"], [" ", "Firefox"]
   ]) {
     const title = expected.replace(/[[\]]/g, "")

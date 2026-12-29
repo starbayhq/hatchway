@@ -15,8 +15,9 @@ before_launch() {
   chmod +x "$config/script-commands/hello.sh"
   extension=$HEADLESS_DIR/home/.config/omarchy/extensions/omarchy-menu.jsonc
   mkdir -p "${extension%/*}"
-  echo '{"fonts":{"parent":"setup","label":"Fonts","provider":"fonts"},"setup.muse":{"label":"Muse","action":"omarchy-never"}}' >"$extension"
+  echo '{"fonts":{"parent":"setup","label":"Fonts","provider":"fonts"},"setup.muse":{"label":"Muse","action":"omarchy-never"},"setup.github":{"label":"GitHub","action":"notify-send test"}}' >"$extension"
   mkdir -p "$HEADLESS_DIR/home/.local/share/hatchway/db"
+  echo '{"quicklinks":[{"id":"docs","title":"Project Wiki","link":"https://example.org/{topic}","tags":["reference"]}]}' >"$HEADLESS_DIR/home/.local/share/hatchway/db/quicklinks.json"
   echo '{"commands":{"omarchy:setup.muse":{"alias":"mouse"}}}' >"$HEADLESS_DIR/home/.local/share/hatchway/db/settings.json"
   printf 'Iosevka\nHack\n' | stub_output omarchy-font-list
   echo Hack | stub_output omarchy-font-current
@@ -88,7 +89,7 @@ done
 echo "rows"
 # What an action may wear, and the shortcuts that already mean something else.
 known=$(node -p 'const core = process.argv[1], K = require(core + "/Keymap.js")
-  JSON.stringify({ icons: Object.keys(require(core + "/Icons.js").GLYPHS), taken: [...K.EDITING, ...K.PASTE, ...Object.keys({ ...K.GLOBAL, ...K.LIST }),
+  JSON.stringify({ icons: Object.keys(require(core + "/Icons.js").GLYPHS), taken: [...K.EDITING, ...K.PASTE, ...Object.keys({ ...K.GLOBAL, ...K.LIST, ...K.PREVIEW }),
     "Ctrl B", "Ctrl F", "Ctrl H", "Ctrl J", "Ctrl K", "Ctrl L", "Ctrl N", "Alt K"] })' "${HEADLESS_SOURCE:-$headless_repo}/core")
 open_launcher
 type_text "2+2"
@@ -115,6 +116,9 @@ done <<<"$ids"
 key ctrl+u
 
 echo "Omarchy's menu"
+type_text "githhub"
+check "a repeated capital is a typo, never a direct action" '.selected.itemId == "fallback:google" and any(.rows[]; .itemId == "omarchy:setup.github")' true
+key ctrl+u
 type_text "mouse"
 check "an alias selects the command" .selected.itemId omarchy:setup.muse
 key Down Up ctrl+k

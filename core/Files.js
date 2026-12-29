@@ -9,10 +9,22 @@ function words(query) { return query.toLowerCase().split(/\s+/).filter(Boolean) 
 
 function escapeRegex(text) { return text.replace(/[\\.\[\]{}()*+?^$|]/g, "\\$&") }
 
+// Paths reach find one per line, then as NUL-separated names.
+function validPath(path) { return path.startsWith("/") && !/[\0\r\n]/.test(path) }
+
+function localPath(uri) {
+  const match = uri.match(/^file:\/\/(?:localhost)?(\/[^?#]*)$/i)
+  if (!match || /%2f/i.test(match[1])) return ""
+  try {
+    const path = decodeURIComponent(match[1])
+    return validPath(path) ? path : ""
+  } catch (e) { return "" }
+}
+
 // Only explicit folders. A blank entry in config.json must never become /.
 // Paths under home are relative so the user's name doesn't match a search.
 function searchFolders(scopes, home) {
-  return scopes.filter((path) => /^(\/|~(\/|$))/.test(path) && !path.includes("\n"))
+  return scopes.filter((path) => /^(\/|~(\/|$))/.test(path) && !/[\0\r\n]/.test(path))
     .map((path) => shortPath(path, home).replace(/\/+$/, "").replace(/^~(?=\/|$)/, ".") || "/")
 }
 
@@ -20,7 +32,8 @@ function searchFolders(scopes, home) {
 function searchLines(query) {
   const all = words(query)
   const exact = "(^|/)" + escapeRegex(all.join(" ")) + "(\\.[^./]+)?$"
-  return [escapeRegex(all[all.length - 1]) + "[^/]*$", exact].concat(all).join("\n") + "\n"
+  const literal = "(^|/)" + escapeRegex(query.trim()) + "$"
+  return [escapeRegex(all[all.length - 1]) + "[^/]*$", exact, literal].concat(all).join("\n") + "\n"
 }
 
 // A query that is a path walks folders instead: {folder, name}, or null.
@@ -29,20 +42,30 @@ function pathQuery(query, home) {
   if (!q.startsWith("/")) return null
   if (q === home) q += "/"
   const cut = q.lastIndexOf("/")
-  return { folder: q.slice(0, cut) || "/", name: q.slice(cut + 1).toLowerCase() }
+  return { folder: q.slice(0, cut) || "/", name: q.slice(cut + 1) }
 }
+
+function enclosingFolder(query, home) {
+  const path = pathQuery(query, home)
+  const folder = path && path.folder.replace(/\/+$/, "")
+  if (!folder) return null
+  return { query: folderQuery(parentOf(folder), home), id: PREFIX + folder }
+}
+
+function folderQuery(folder, home) { return shortPath(folder, home).replace(/\/?$/, "/") }
 
 // Match the typed prefix before limiting the list, even in a very large folder.
-function folderLines(path) {
-  return path.folder + "\n^" + (path.name ? escapeRegex(path.name) : "[^.]") + "\n"
+function folderLines(path, hidden) {
+  return path.folder + "\n" + path.name + "\n^" + (path.name ? escapeRegex(path.name) : hidden ? "." : "[^.]") + "\n"
 }
 
-// Lines of "modified<tab>size<tab>type<tab>path" as files. A path that isn't
-// absolute is in `folder`.
+// Tab-separated metadata followed by the path, which can itself contain
+// tabs. Keep the device, inode and change time together at full precision.
 function parse(output, folder) {
-  return output.split("\n").map((line) => line.match(/^(-?[\d.]+)\t(\d+)\t([^\t]*)\t(.+)$/)).filter(Boolean).map((m) => {
-    const path = (m[4].startsWith("/") ? m[4] : folder.replace(/\/$/, "") + "/" + m[4]).replace(/(.)\/+$/, "$1")
-    return { path: path, name: path.slice(path.lastIndexOf("/") + 1) || "/", folder: m[3] === "d", modified: Math.round(m[1] * 1000), size: Number(m[2]) }
+  return output.split("\n").map((line) => line.match(/^(-?[\d.]+)\t(\d+)\t([^\t]+)\t([^\t]+)\t(.+)$/)).filter(Boolean).map((m) => {
+    const path = (m[5].startsWith("/") ? m[5] : folder.replace(/\/$/, "") + "/" + m[5]).replace(/(.)\/+$/, "$1")
+    return { path: path, name: path.slice(path.lastIndexOf("/") + 1) || "/", folder: m[3] === "d",
+      modified: Math.round(m[1] * 1000), size: Number(m[2]), revision: m[4] }
   })
 }
 
@@ -50,22 +73,52 @@ function parse(output, folder) {
 // newest, those deep in a source tree or a cache after your own. `score(path)`: how much it was opened, 0 for never.
 function rank(files, query, score) {
   const parts = words(query), whole = parts.join(" "), starts = parts.map((p) => new RegExp("(^|[^a-z0-9])" + escapeRegex(p)))
-  // 0 is the whole name, 4 a match outside it.
-  function closeness(name) {
-    if (name === whole || name.replace(/\.[^.]+$/, "") === whole) return 0
+  // A complete name beats one with another extension, even if less recent.
+  function closeness(original) {
+    if (original === query) return -2
+    const name = original.toLowerCase()
+    if (name === whole) return -1
+    if (name.replace(/\.[^.]+$/, "") === whole) return 0
     if (name.startsWith(whole)) return 1
     if (starts.every((start) => start.test(name))) return 2
     return parts.every((p) => name.includes(p)) ? 3 : 4
   }
-  return files.map((f) => ({ file: f, close: closeness(f.name.toLowerCase()), used: score(f.path), deep: f.path.split("/").length > 8 }))
+  return files.map((f) => ({ file: f, close: closeness(f.name), used: score(f.path), deep: f.path.split("/").length > 8 }))
     .sort((a, b) => a.close - b.close || b.used - a.used || a.deep - b.deep || b.file.modified - a.file.modified)
     .map((r) => r.file)
 }
 
-// Folder contents: folders first, by name; dotfiles only when asked for.
-function inFolder(files, name) {
-  return files.filter((f) => f.name.toLowerCase().startsWith(name) && (!f.name.startsWith(".") || name.startsWith(".")))
-    .sort((a, b) => b.folder - a.folder || a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+// The literal name can arrive twice, once before the folder's cutoff
+// and once among the prefixes. A dot explicitly asks for hidden names.
+function inFolder(files, name, hidden, limit = 500) {
+  const prefix = name.toLowerCase(), matches = []
+  let exact = false
+  for (const file of files) {
+    if (!hidden && file.name.startsWith(".") && !name.startsWith(".")) continue
+    const lower = file.name.toLowerCase()
+    if (!lower.startsWith(prefix)) continue
+    if (file.name === name) {
+      if (exact) continue
+      exact = true
+    }
+    matches.push({ file, lower, order: file.name === name ? 0 : lower === prefix ? 1 : 2 })
+  }
+  function compare(a, b) { return a.order - b.order || b.file.folder - a.file.folder || a.lower.localeCompare(b.lower) }
+
+  // Qt's Array.sort can make millions of comparisons on a few thousand
+  // names. Sort short runs and merge only as far as the visible list.
+  function first(rows) {
+    if (rows.length <= 48) return rows.sort(compare).slice(0, limit)
+    const half = rows.length >> 1, a = first(rows.slice(0, half)), b = first(rows.slice(half))
+    const top = []
+    let i = 0, j = 0
+    while (top.length < limit && (i < a.length || j < b.length)) {
+      if (j === b.length || (i < a.length && compare(a[i], b[j]) <= 0)) top.push(a[i++])
+      else top.push(b[j++])
+    }
+    return top
+  }
+  return first(matches).map((r) => r.file)
 }
 
 // Paths from recently-used.xbel, the desktop's list of opened files, newest first.
@@ -74,8 +127,8 @@ function recentPaths(xbel) {
   xbel.replace(/<bookmark\s([^>]*)>/g, function(_, attributes) {
     function value(name) { return (attributes.match(new RegExp("\\b" + name + '="([^"]*)"')) || ["", ""])[1] }
     var href = value("href").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&")
-    if (href.indexOf("file:///") !== 0) return
-    try { out.push({ path: decodeURIComponent(href.slice("file://".length)), at: Math.max(Date.parse(value("visited")) || 0, Date.parse(value("modified")) || 0) }) } catch (e) {}
+    const path = localPath(href)
+    if (path) out.push({ path: path, at: Math.max(Date.parse(value("visited")) || 0, Date.parse(value("modified")) || 0) })
   })
   return out.sort((a, b) => b.at - a.at).map((r) => r.path)
 }
@@ -106,9 +159,9 @@ function kindOf(file) {
 
 function candidate(file, home) {
   return {
-    id: PREFIX + file.path, title: file.name, subtitle: shortPath(parentOf(file.path), home), glyph: kindOf(file).glyph,
+    id: PREFIX + file.path, targetKey: file.revision, title: file.name, subtitle: shortPath(parentOf(file.path), home), glyph: kindOf(file).glyph,
     // Tab goes into a folder.
-    completion: file.folder ? shortPath(file.path, home).replace(/\/?$/, "/") : ""
+    completion: file.folder ? folderQuery(file.path, home) : ""
   }
 }
 
@@ -120,10 +173,16 @@ function formatSize(bytes) {
   return (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10) + " " + units[u]
 }
 
-// preview: {image, text} once it is there (FileSearch.preview).
+var PREVIEW_BYTES = 12000
+var PREVIEW_ITEMS = 60
+
+// preview: {image, text, notice, more} once it is there (FileSearch.preview).
 function detail(file, preview, home, when) {
   return {
-    image: preview ? preview.image : "", text: preview ? preview.text : "",
+    image: preview?.image || "", text: preview?.text || "", notice: preview?.notice || "",
+    excerptNote: preview?.more ? "Showing the first " + PREVIEW_ITEMS + " items"
+      : preview?.text && !file.folder && file.size > PREVIEW_BYTES ? "Showing the first " + formatSize(PREVIEW_BYTES) : "",
+    imageRevision: preview?.image === file.path ? file.revision : "",
     info: [{ label: "Name", value: file.name }, { label: "Where", value: shortPath(parentOf(file.path), home) }, { label: "Type", value: kindOf(file).name }]
       .concat(file.folder ? [] : [{ label: "Size", value: formatSize(file.size) }], [{ label: "Modified", value: when(file.modified) }])
   }
@@ -147,5 +206,5 @@ function actionsFor(file) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { searchFolders, searchLines, pathQuery, folderLines, parse, rank, inFolder, recentPaths, fileUri }
+  module.exports = { searchFolders, searchLines, pathQuery, enclosingFolder, folderLines, parse, rank, inFolder, recentPaths, localPath, fileUri }
 }

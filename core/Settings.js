@@ -155,8 +155,10 @@ function optionActions(setting, value, option) {
 
 function without(list, value) { return list.filter((v) => v !== value) }
 
-// Typed text as the setting's new value; `old` is the list entry it replaces.
+// `old` is the value or list entry shown when the editor opened.
 function typed(setting, value, text, old) {
+  if (old !== undefined && (setting.type === "list" ? !value.includes(old) : value !== old))
+    throw new Error("This setting changed. Copy your edit and reopen it.")
   let t = text.trim()
   if (setting.type === "address") return t.replace(/^(https?:\/\/[^/?#]+)\/(?:log(?:\/|\?small)?)?$/i, "$1")
   if (setting.type === "number") {

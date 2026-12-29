@@ -109,6 +109,29 @@ test("a cold word index keeps inside matches, joined names and swapped initials"
   assert.deepEqual(rank([app("-Wi-Fi")], "wifi"), ["-Wi-Fi"])
 })
 
+test("capital and lowercase sharp S have the same spelling in search", () => {
+  for (const title of ["Straße", "STRAẞE"])
+    for (const query of ["straße", "STRAẞE", "strasse"]) assert.deepEqual(rank([app(title)], query), [title])
+})
+
+test("a prefix ending in Greek sigma keeps matching as the word grows", () => {
+  const rows = [app("Σύστημα"), app("ΚΟΣΜΟΣ"), app("Εφαρμογές")]
+  for (const [a, b] of [["ΣΥΣ", "συσ"], ["κόσμος", "ΚΟΣΜΟΣ"], ["εφαρμογεσ", "ΕΦΑΡΜΟΓΕΣ"]]) {
+    assert.deepEqual(M.hits(rows, a), M.hits(rows, b))
+    assert.ok(rank(rows, a).length)
+  }
+})
+
+test("pasted spaces and hyphens match the same names, keywords and initials", () => {
+  const rows = [app("text\u202feditor"), app("Wi-Fi"), app("wi‑fi"), app("Firefox", { keywords: ["web browser"] })]
+  for (const [a, b] of [["text editor", "text\u00a0editor"], ["text editor", "text\teditor"], ["wi-fi", "wi‑fi"], ["wi-fi", "wi‐fi"], ["web browser", "web\u2009browser"]]) {
+    assert.deepEqual(M.hits(rows, a), M.hits(rows, b), b)
+    assert.ok(rank(rows, b).length)
+  }
+  assert.deepEqual(rank([app("general"), app("gtk\u00a0editor")], "ge"), ["general", "gtk\u00a0editor"])
+  assert.deepEqual(Object.keys(M.hits(rows, "wifi")), ["Wi-Fi", "wi‑fi"])
+})
+
 test("a guess shows only when nothing matches clearly", () => {
   const items = [app("Files"), app("Firmware"), app("Editor", { keywords: ["files"] }), app("Zed", { disabled: true })]
   assert.deepEqual(rank(items, "fi"), ["Files", "Firmware"], "two letters are too few for a keyword")
@@ -128,7 +151,18 @@ test("a query can span a title, subtitle and keywords, but a menu path alone is 
   const matched = (query) => Object.keys(M.hits(items, query))
   assert.deepEqual(matched("library book read"), ["Reader"])
   assert.deepEqual(matched("install tools"), [])
+  assert.deepEqual(matched("install \u0301"), [], "a lone accent is not a second word")
+  assert.deepEqual(matched("\u0301 install"), [])
   assert.deepEqual(matched("install library"), ["install.reader"])
+})
+
+test("long queries still allow legitimate typos and repeated word starts", () => {
+  const items = [app("Firefox"), app("Git"), app("Terminal")]
+  assert.deepEqual(rank(items, "firefoxx"), ["Firefox"])
+  assert.deepEqual(rank(items, "terminalll"), ["Terminal"])
+  assert.deepEqual(rank(items, "git ".repeat(250)), ["Git"])
+  assert.deepEqual(rank(items, "git ".repeat(250) + "fox"), [])
+  assert.deepEqual(rank(items, "f".repeat(1500)), [])
 })
 
 test("only a second word needs the menu path, including after a single-word search", () => {

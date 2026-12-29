@@ -17,13 +17,17 @@ Feature {
   prefixes: ["snippet:"]
 
   readonly property var list: store.loaded ? store.doc.snippets : []
-  function current(id) { return snippets.list.filter(function(s) { return s.id === id })[0] }
+  function current(id) { return snippets.list.find(s => s.id === id) }
+
+  property var templates: []
+  property int templateRevision: 0
+  onListChanged: snippets.templates = Snippets.candidates(snippets.list, snippets.templates, ++snippets.templateRevision).map(RootSearch.command)
 
   candidates: [
     { id: "builtin:search-snippets", title: "Search Snippets", glyph: Snippets.GLYPH, viewTitle: "Snippets", keywords: ["text", "template", "paste"] },
     { id: "builtin:create-snippet", title: "Create Snippet", browsable: false, glyph: Snippets.GLYPH, keywords: ["new", "add", "text", "template"],
       arguments: [{ name: "name", placeholder: "Name", required: true }, { name: "text", placeholder: "Text", required: true }] }
-  ].concat(snippets.list.map(Snippets.candidate)).map(RootSearch.command)
+  ].map(RootSearch.command).concat(snippets.templates)
 
   function viewSpec(view) {
     if (view.kind === "snippet") return {
@@ -31,7 +35,7 @@ Feature {
       empty: { glyph: Snippets.GLYPH, title: view.title, message: "The name to search for." }
     }
     return {
-      layout: "split", placeholder: "Search snippets…",
+      layout: "split", placeholder: "Search snippets…", restoreById: true,
       empty: {
         glyph: Snippets.GLYPH, title: "No Snippets Yet", message: "Create Snippet in the root search saves text you use a lot.",
         noMatchTitle: "No Matching Snippets", noMatchMessage: "No name or text matches your search."
@@ -42,14 +46,15 @@ Feature {
   // Its rows are the root commands themselves, with their ranking and actions.
   function sections(request) {
     var root = snippets.host.root, context = root.context()
-    return Snippets.sections(snippets.candidates.filter(function(c) { return c.snippet })
-      .map(function(c) { return Object.assign(RootSearch.decorate(c, context, root.deps), { typeLabel: "" }) }), request.query)
+    return Snippets.sections(snippets.templates.map(function(c) {
+      return Object.assign(RootSearch.decorate(c, context, root.deps), { typeLabel: "" })
+    }), request.query)
   }
   function actions(id) { return snippets.host.root.actions(id) }
   function about(id) { return snippets.host.root.about(id) }
   function perform(action, id, request) { return snippets.host.root.perform(action, id, request) }
   function detail(id) {
-    var c = snippets.candidates.filter(function(c) { return c.id === id })[0]
+    var c = snippets.templates.find(c => c.id === id)
     var asked = c.arguments.map(function(a) { return a.name }).join(", ")
     return { text: c.snippet.text, image: "", color: "", info: [{ label: "Name", value: c.title }].concat(asked ? [{ label: "Asks for", value: asked }] : []) }
   }
@@ -64,6 +69,8 @@ Feature {
     // Root search catches up with a change a moment later.
     var s = candidate.snippet ? snippets.current(candidate.snippet.id) : null, values = request.arguments || {}
     if (candidate.snippet && !s) throw new Error("This snippet is gone")
+    if (s && (s.text !== candidate.snippet.text || (request.targetKey !== undefined && request.targetKey !== candidate.targetKey)))
+      throw new Error("Snippet changed. Select it again.")
     switch (action) {
       case "open":
       case "copy":
@@ -106,7 +113,11 @@ Feature {
 
   // view.snippet: {id} to rename, or {text} to save under the typed name.
   function submit(view, text) {
-    if (view.snippet.id !== undefined && !snippets.current(view.snippet.id)) throw new Error("This snippet is gone")
+    if (view.snippet.id !== undefined) {
+      var current = snippets.current(view.snippet.id)
+      if (!current) throw new Error("This snippet is gone")
+      if (current.title !== view.value) throw new Error("Snippet name changed. Select it again.")
+    }
     if (!text.trim()) throw new Error("Type a name first")
     snippets.save(Object.assign({ title: text.trim() }, view.snippet))
     return { pop: true, toast: { style: "success", title: "Snippet saved" } }

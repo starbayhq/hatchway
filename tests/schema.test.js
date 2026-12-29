@@ -25,6 +25,7 @@ test("well-formed JSON with unusable rows never reaches a view or automatic prun
     ["frecency", { items: { "file:/old": {} } }],
     ["frecency", { items: { "file:/old": null } }], ["frecency", { searchHistory: [42] }],
     ["emoji", { pinned: {} }], ["snippets", { snippets: [null] }], ["quicklinks", { quicklinks: [{ id: "1", title: "Link" }] }],
+    ["quicklinks", { quicklinks: [{ id: "1", title: "Link", link: "https://example.org", tags: [null] }] }],
     ["calculator", { history: [{}] }], ["clipboard", { entries: {} }], ["clipboard", { schemaVersion: 7, entries: [null] }]
   ]) {
     const text = JSON.stringify(bad), result = Schema.read(text, name)
@@ -58,6 +59,8 @@ test("clipboard retention needs valid times and pin positions", () => {
   const entry = history.add([], { type: "text", text: "note", hash: "a", bytes: 4 }, 100)[0]
   const load = (patch) => Schema.read(JSON.stringify({ entries: [{ ...entry, ...patch }] }), "clipboard")
   assert.equal(load({ pinned: 0 }).problem, "")
+  assert.equal(load({ name: "Invoice" }).problem, "")
+  assert.equal(load({ name: [] }).doc, null)
   for (const patch of [{ pinned: "0" }, { deletedAt: "yesterday" }, { restoredAt: "today" }, { updatedAt: null }]) assert.equal(load(patch).doc, null)
   const future = load({ categories: ["unknown"] }).doc.entries[0]
   assert.equal(history.sections([future], "", "all", 100, () => "")[0].rows[0].title, "note")

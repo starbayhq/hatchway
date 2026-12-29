@@ -78,8 +78,17 @@ function expand(text, ctx) {
 // is a file only half written, and must not wipe the snippet.
 function edited(before, file) { return file.trim() ? file.replace(/\r?\n$/, "") : before }
 
-function candidate(snippet) {
-  return { id: "snippet:" + snippet.id, title: snippet.title, typeLabel: "Snippet", glyph: GLYPH, arguments: argumentsOf(snippet.text), snippet: snippet }
+// A row only needs a revision to know which template its arguments belong to.
+// Reuse the parsed fields when the name or a different snippet changed.
+function candidates(list, previous, revision) {
+  const old = Object.create(null)
+  previous.forEach(c => { old[c.snippet.id] = c })
+  return list.map(function(s) {
+    const prior = old[s.id], unchanged = prior && prior.snippet.text === s.text
+    return { id: "snippet:" + s.id, title: s.title, typeLabel: "Snippet", glyph: GLYPH,
+      arguments: unchanged ? prior.arguments : argumentsOf(s.text), snippet: s,
+      targetKey: unchanged ? prior.targetKey : String(revision) }
+  })
 }
 
 // The most used first; while searching, those with the words in their name
@@ -107,7 +116,7 @@ function actionsFor(appName) {
     { id: "open", title: "Paste to " + (appName || "Active App"), icon: "paste" },
     { id: "copy", title: "Copy to Clipboard", shortcut: "Ctrl ↵", section: "primary", icon: "copy" },
     { id: "edit-text", title: "Edit in Your Editor", shortcut: "Ctrl E", section: "edit", icon: "edit" },
-    { id: "edit-title", title: "Rename Snippet", shortcut: "", section: "edit", icon: "edit" },
+    { id: "edit-title", title: "Rename Snippet", shortcut: "Ctrl R", section: "edit", icon: "edit" },
     { id: "duplicate", title: "Duplicate Snippet", section: "edit", icon: "snippet" },
     { id: "copy-template", title: "Copy Snippet Template", section: "edit", icon: "copy" },
     { id: "delete-entry", title: "Delete Snippet", shortcut: "Ctrl D", section: "edit", icon: "remove", destructive: true }
@@ -116,6 +125,6 @@ function actionsFor(appName) {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    GLYPH: GLYPH, needsClipboard: needsClipboard, argumentsOf: argumentsOf, expand: expand, edited: edited, candidate: candidate, sections: sections, actionsFor: actionsFor
+    GLYPH: GLYPH, needsClipboard: needsClipboard, argumentsOf: argumentsOf, expand: expand, edited: edited, candidates: candidates, sections: sections, actionsFor: actionsFor
   }
 }

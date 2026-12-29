@@ -24,6 +24,18 @@ test("only a clipboard placeholder needs the clipboard", () => {
   assert.equal(Snippets.needsClipboard('{argument default="{clipboard}"} {clipboard offset=1}'), false)
 })
 
+test("renaming a snippet keeps its fields, but replacing the template invalidates them", () => {
+  const source = { id: "one", title: "Greeting", text: "Hello {argument}" }
+  const first = Snippets.candidates([source], [], 1)
+  const renamed = Snippets.candidates([{ ...source, title: "Salutation" }], first, 2)
+  assert.equal(renamed[0].title, "Salutation")
+  assert.equal(renamed[0].targetKey, first[0].targetKey)
+  assert.equal(renamed[0].arguments, first[0].arguments)
+  const changed = Snippets.candidates([{ ...source, text: "Bye {argument}" }], renamed, 3)
+  assert.notEqual(changed[0].targetKey, first[0].targetKey)
+  assert.deepEqual(changed[0].arguments, first[0].arguments)
+})
+
 test("title matches stay first and sorting never rereads a snippet's text", () => {
   let reads = 0
   const row = (title, text, frecency) => ({ title, frecency, snippet: { get text() { reads++; return text } } })

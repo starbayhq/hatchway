@@ -19,15 +19,23 @@ var SHORTENED = 2500000
 var TYPO = 2000000
 
 var TRANSLIT = {
-  "ß": "ss", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D",
+  "ß": "ss", "ẞ": "SS", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D",
   "ł": "l", "Ł": "L", "œ": "oe", "Œ": "OE", "þ": "th", "Þ": "Th", "ð": "d", "Ð": "D",
-  "ı": "i", "ħ": "h", "Ħ": "H"
+  "ı": "i", "ħ": "h", "Ħ": "H", "ς": "σ", "\u2010": "-", "\u2011": "-"
 }
 
 function transliterate(s) {
   var text = String(s === undefined || s === null ? "" : s)
-  if (!/[^\x00-\x7f]/.test(text)) return text
-  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x00-\x7f]/g, function(ch) { return TRANSLIT[ch] || ch })
+  if (!/[\t-\r]|[^\x00-\x7f]/.test(text)) return text
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\S ]/g, " ")
+    .replace(/[^\x00-\x7f]/g, function(ch) { return TRANSLIT[ch] || ch })
+}
+
+// Lowercasing a whole string can produce a new final sigma. A query ending
+// there may still be the beginning of a longer word, as in ΣΥΣ for Σύστημα.
+function lowercase(text) {
+  var lower = text.toLowerCase()
+  return lower.includes("ς") ? lower.replace(/ς/g, "σ") : lower
 }
 
 function isLetter(ch) {
@@ -41,7 +49,7 @@ function isBreak(code) { return code === 0 || code === 32 || (code >= 45 && code
 
 function field(text) {
   var raw = transliterate("\0" + text + "\0")
-  return { raw: raw, lower: raw.toLowerCase(), words: null }
+  return { raw: raw, lower: lowercase(raw), words: null }
 }
 
 // A single NUL between fields preserves word boundaries. Reuse the
@@ -51,22 +59,25 @@ function combined(title, subtitle, keyword) {
   var raw = title.raw
   if (subtitle) raw += subtitle.raw.slice(1)
   if (keyword) raw += keyword.raw.slice(1)
-  return { raw: raw, lower: raw.toLowerCase() }
+  return { raw: raw, lower: lowercase(raw) }
 }
 
 // c.place, where a menu item is, only helps to tell items apart: it matches
 // next to a word of the item itself, as in "install zed", never on its own.
 function prepare(c) {
   var title = c.title || "", subtitle = !c.place && c.subtitle, keywords = c.keywords
-  var name = field(title)
+  // Tags match as ordinary words or with # to distinguish them from names.
+  if (c.tags?.length) keywords = (keywords || []).concat(c.tags, c.tags.map(tag => "#" + tag))
+  var name = field(title), english = c.englishTitle ? field(c.englishTitle) : null
   var description = subtitle && subtitle.toLowerCase() !== title.toLowerCase() ? field(subtitle) : null
   // Emoji keywords arrive as space-separated words. Give them the same
   // boundaries as an array of keywords without allocating each word.
   var keyword = keywords && keywords.length
     ? field(typeof keywords === "string" ? keywords.replace(/ /g, "\0") : keywords.join("\0")) : null
   var own = combined(name, description, keyword)
+  if (english) own = combined(own, english)
   return {
-    id: c.id, inMenu: !!c.place, title: name, subtitle: description, keyword: keyword,
+    id: c.id, inMenu: !!c.place, title: name, english: english, subtitle: description, keyword: keyword,
     own: own, all: !c.place && (!subtitle || description) ? own : null
   }
 }
@@ -96,12 +107,14 @@ function wordsOf(text) {
 
 function parse(query) {
   function counts(ch) { return isLetter(ch) || (ch >= "0" && ch <= "9") }
-  var text = transliterate(query).toLowerCase(), chars = text.split(""), count = chars.filter(counts).length
+  var text = lowercase(transliterate(query).trim()), chars = text.split(""), count = 0
+  for (var i = 0; i < chars.length && count < 8; i++) if (counts(chars[i])) count++
   var typos = !chars.length || !counts(chars[0]) || count < 4 ? 0 : count < 8 ? 1 : 2
   var tight = tighten(text)
   return {
     text: text, tight: tight, prefix: "\0" + text, exact: "\0" + text + "\0", tightPrefix: "\0" + tight,
-    words: text.split(/\s+/), chars: chars, needed: tight.split(""), typos: typos, firstWord: typos ? wordsOf(field(text)).pop() : null
+    words: text.includes(" ") ? Array.from(new Set(text.split(/ +/))) : null,
+    chars: chars, needed: tight.split(""), typos: typos, firstWord: null
   }
 }
 
@@ -128,9 +141,11 @@ function tighten(text) { return text.replace(/[ _./-]/g, "") }
 // words once, with every number of letters the ones so far can stand for.
 function areStarts(text, letters) {
   for (var words = wordsOf(text), w = words.length - 1, reached = [0], seen = []; w >= 0; w--) {
-    var next = [0]
+    // A capital starts the next word even without a space. Stop before it
+    // so “githhub” can't use the H of GitHub twice.
+    var next = [0], end = w ? words[w - 1].at : text.lower.length
     for (var r = 0; r < reached.length; r++)
-      for (var n = reached[r], at = words[w].at; text.lower[at] === letters[n]; at++) {
+      for (var n = reached[r], at = words[w].at; at < end && text.lower[at] === letters[n]; at++) {
         if (++n === letters.length) return true
         if (seen[n] !== w) next.push(n)
         seen[n] = w
@@ -212,6 +227,7 @@ function fewestTypos(text, query) {
     var at = words[w].at
     if (lower[at] !== chars[0] && (lower[at] !== chars[1] || lower[at + 1] !== chars[0])) continue
     // Quick to see: more letters lacking than typos allowed, or a wrong length.
+    if (!query.firstWord) query.firstWord = wordsOf(field(query.text)).pop()
     var lacks = query.firstWord.letters & ~words[w].letters, longer = words[w].length - query.firstWord.length
     for (var n = 0; n < query.typos; n++) lacks &= lacks - 1
     if (lacks || longer < -query.typos || (longer > query.typos && query.firstWord.length < chars.length)) continue
@@ -238,12 +254,21 @@ function forget(list) { if (known.list === list) known = {} }
 // lists rebuilt on every key so their rows and search texts can be freed.
 // With a filter, leave the other slots empty until a search needs them.
 function hits(candidates, query, once, include) {
-  var out = Object.create(null), q = parse(String(query || "").trim())
+  var out = Object.create(null), q = parse(query || "")
   if (!q.text) return out
   if (!once && known.list !== candidates) known = { list: candidates, prepared: new Array(candidates.length) }
-  var several = q.words.length > 1
+  // A match in order can't reuse letters. Allow for typos and the two NULs
+  // around the fields. Separate words can match the same prefix.
+  var minimum = q.needed.length - q.typos + 2
+  // Copy Desktop ID gives the whole, case-sensitive filename. Match it
+  // exactly without making its parts keywords for every application.
+  var desktop = q.text.endsWith(".desktop") ? String(query).trim() : ""
   for (var i = 0; i < candidates.length; i++) {
     if (include && !include(candidates[i])) continue
+    if (desktop && candidates[i].appId && candidates[i].appId + ".desktop" === desktop) {
+      out[candidates[i].id] = { title: null, subtitle: EXACT, keyword: null }
+      continue
+    }
     var c = !once && known.prepared[i]
     if (!c) {
       c = prepare(candidates[i])
@@ -251,17 +276,28 @@ function hits(candidates, query, once, include) {
     }
     // A menu path can only help with several words. Defer it until then,
     // along with any subtitle that differs from the title only in case.
-    if (several && !c.all) {
+    if (q.words && !c.all) {
       var subtitle = candidates[i].subtitle
-      c.all = subtitle ? combined(c.title, field(subtitle), c.keyword) : c.own
+      // The English menu path still narrows a translated result. Neither
+      // path should ever match every command below it on its own.
+      if (candidates[i].englishPlace) subtitle += "\0" + candidates[i].englishPlace
+      c.all = subtitle ? combined(c.own, field(subtitle)) : c.own
     }
-    var fields = several ? c.all : c.own, lacking = missing(fields.lower, q)
-    if (lacking === Infinity) continue
-    var title = score(c.title, q, true, fields === c.title ? lacking : undefined)
-    var hit = { title: title, subtitle: score(c.subtitle, q), keyword: score(c.keyword, q) }
+    var fields = q.words ? c.all : c.own, hit = null
+    if (fields.lower.length >= minimum) {
+      var lacking = missing(fields.lower, q)
+      if (lacking === Infinity) continue
+      var title = score(c.title, q, true, fields === c.title ? lacking : undefined)
+      // Search the titles separately so initials cannot jump languages.
+      if (c.english) title = Math.max(title, score(c.english, q, true))
+      hit = { title: title, subtitle: score(c.subtitle, q), keyword: score(c.keyword, q) }
+    }
     // Several words each start one of the candidate's, in any order.
-    if (several && q.words.every(function(w) { return startsWord(c.all, w) }) && (c.all === c.own || q.words.some(function(w) { return startsWord(c.own, w) })))
-      hit.keyword = Math.max(hit.keyword, WORD)
+    if (q.words && q.words.every(function(w) { return startsWord(c.all, w) }) && (c.all === c.own || q.words.some(function(w) { return startsWord(c.own, w) }))) {
+      if (hit) hit.keyword = Math.max(hit.keyword, WORD)
+      else hit = { title: null, subtitle: null, keyword: WORD }
+    }
+    if (!hit) continue
     if (c.inMenu) {
       hit.title = forMenu(hit.title, q)
       if (hit.keyword < INSIDE) hit.keyword = forMenu(hit.keyword, q)

@@ -23,6 +23,7 @@ Item {
   }
 
   TextEdit { id: clipboard; visible: false }
+  SignalSpy { id: edits; target: field; signalName: "edited" }
 
   TestCase {
     name: "LineInput"
@@ -30,6 +31,7 @@ Item {
 
     function init() {
       field.locked = false
+      field.requireWhole = false
       field.allowSpaces = true
       field.caretKeys = "emacs"
       field.echoMode = TextInput.Normal
@@ -104,6 +106,23 @@ Item {
       field.allowSpaces = false
       field.insertText("an alias\nis one\tword")
       compare(root.stored, "analiasisoneword")
+    }
+
+    function test_whole_value_or_no_edit() {
+      field.requireWhole = true
+      type("abc")
+      field.select(1, 2)
+      field.insertText("x".repeat(1999))
+      compare([field.text, root.stored, field.selectedText], ["abc", "abc", "b"])
+      edits.clear()
+      field.insertText("x".repeat(1998))
+      compare(field.length, 2000)
+      compare(edits.count, 1, "a replacement starts just one search")
+      keyClick(Qt.Key_Z, Qt.ControlModifier)
+      compare(root.stored, "abc")
+      setClipboard("x".repeat(2001))
+      field.paste()
+      compare([field.text, root.stored], ["abc", "abc"], "a native paste also stays whole")
     }
 
     function test_locked_field_refuses_text() {

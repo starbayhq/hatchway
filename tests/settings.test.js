@@ -61,6 +61,10 @@ test("typed values are checked and tidied", () => {
   assert.throws(() => typed("fileSearchScopes", ["~", "/srv"], "/srv/"), /already in the list/)
   assert.deepEqual(typed("fileSearchIgnorePatterns", ["a", "b", "c"], "x", "b"), ["a", "x", "c"])
   assert.deepEqual(typed("fileSearchIgnorePatterns", ["a", "b"], " ", "b"), ["a"])
+  assert.throws(() => typed("workHoursPerDay", 7, "9", 8), /setting changed/)
+  assert.throws(() => typed("logbookUrl", "https://new.example.test", "https://draft.example.test", ""), /setting changed/)
+  assert.throws(() => typed("fileSearchScopes", ["~/Other"], "~/Draft", "~"), /setting changed/)
+  assert.deepEqual(typed("fileSearchScopes", ["~/Other", "~"], "~/Draft", "~"), ["~/Other", "~/Draft"])
 })
 
 test("only keeping copies for less time deletes some", () => {

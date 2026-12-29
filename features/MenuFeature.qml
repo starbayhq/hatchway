@@ -14,15 +14,23 @@ Feature {
     id: "builtin:omarchy-menu", title: "Omarchy Menu", browsable: false, keywords: ["menu", "omarchy"]
   })])
 
+  // An extension or provider can replace a command without changing its ID.
+  readonly property string changed: "Menu item changed. Select it again."
+  onCandidatesChanged: menu.trackTargets((old, c) =>
+    old.kind === c.kind && old.action === c.action && old.target === c.target && old.provider === c.provider
+      && old.disabled === c.disabled && old.title === c.title && old.subtitle === c.subtitle)
+
   function opened() { source.refresh() }
 
   function viewSpec(view) {
+    var item = source.tree.items[view.menuId]
+    var title = item?.title || item?.label || view.title
     return {
-      layout: "list", placeholder: "Search " + view.title + "…",
+      layout: "list", restoreById: true, title: title, placeholder: "Search " + title + "…",
       empty: {
-        glyph: "\uf0c9", title: "Nothing Here", message: "Omarchy has nothing to show in " + view.title + " right now.",   // nf-fa-reorder
+        glyph: "\uf0c9", title: "Nothing Here", message: "Omarchy has nothing to show in " + title + " right now.",   // nf-fa-reorder
         action: { id: "go-back", title: "Go Back", shortcut: "↵" },
-        noMatchTitle: "No Matching Items", noMatchMessage: "Nothing in " + view.title + " matches your search."
+        noMatchTitle: "No Matching Items", noMatchMessage: "Nothing in " + title + " matches your search."
       }
     }
   }
@@ -32,9 +40,14 @@ Feature {
     return candidate.kind === "command" ? [{ id: "open", title: "Open Command", icon: "open" }] : OmarchyMenu.actionsFor(candidate)
   }
   function commandAbout(candidate) { return [{ label: "Command", value: candidate.action }, { label: "Opens", value: candidate.target }] }
-  function commandConfirmation(action, candidate) { return action === "open" && candidate.menuId ? OmarchyMenu.confirmationFor(candidate) : null }
+  function commandConfirmation(action, candidate, request) {
+    if (action !== "open" || !candidate.menuId) return null
+    menu.checkTarget(candidate, request, menu.changed)
+    return OmarchyMenu.confirmationFor(candidate)
+  }
 
   function run(action, candidate, request) {
+    menu.checkTarget(candidate, request, menu.changed)
     if (action === "copy-command") {
       menu.host.clipboard.copy(candidate.action)
       return { close: true }
@@ -42,6 +55,8 @@ Feature {
     if (candidate.kind === "command" || action === "open-in-omarchy-menu") return menu.openOriginal(candidate.menuId ? menu.routeFor(candidate) : "root")
     if (action !== "open") throw new Error("Unknown action " + action)
     if (candidate.kind === "omarchy-action") {
+      if (request.targetKey !== undefined && source.checkingAction(candidate))
+        throw new Error("Still checking this command. Try again.")
       if (candidate.disabled) return { toast: { style: "failure", title: candidate.title + " is already set up" } }
       menu.host.runWhenHidden(candidate.action)
       return { close: true }

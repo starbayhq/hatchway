@@ -100,6 +100,7 @@ Item {
     id: backend
     appLibrary: root.shell ? root.shell.appLibrary : null
     launcherOpen: root.opened
+    activeView: root.opened ? launcher.session.view.kind : ""
     launcherHasKeyboard: launcher.hasKeyboard
   }
 

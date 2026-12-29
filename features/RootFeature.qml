@@ -26,7 +26,7 @@ Feature {
       empty: { glyph: "\uf02b", title: view.title, message: "Typing the alias exactly in the root search puts this command on top. Leave it empty to remove it." }   // nf-fa-tag
     }
     return {
-      layout: "list", placeholder: "Search for apps and commands…", filters: root.host.config.rootFilter ? RootSearch.FILTERS : null,
+      layout: "list", placeholder: "Search for apps and commands…", filters: root.host.config.rootFilter ? RootSearch.FILTERS : null, restoreById: true,
       empty: {
         title: "Nothing to Show", message: "Your apps and commands show up here.",
         noMatchTitle: "No Results", noMatchMessage: "Nothing matches your search.",
@@ -115,7 +115,7 @@ Feature {
       case "favorite-down": return root.moveFavorite(id, action, "Moved Down")
       case "set-alias": return { push: { kind: "alias", commandId: id, title: "Alias for " + c.title, value: c.alias } }
       case "remove-alias":
-        root.updateCommand(id, function(s) { delete s.alias })
+        root.setAlias(id, "", request.alias)
         return { toast: { style: "success", title: "Alias removed" } }
       case "reset-ranking":
         frecency.update(function(doc) { delete doc.items[id] })
@@ -157,19 +157,23 @@ Feature {
     root.host.rebuildSoon()
   }
 
-  function setAlias(id, text) {
+  function setAlias(id, text, previous) {
     var alias = String(text).trim().toLowerCase()
     if (/\s/.test(alias)) throw new Error("An alias cannot contain spaces")
     var commands = root.host.settings.doc.commands
+    if (previous !== undefined && RootSearch.aliasOf(commands[id]) !== previous)
+      throw new Error("Alias changed. Select it again.")
     for (var other in commands)
-      if (alias && other !== id && commands[other].alias === alias)
+      if (alias && other !== id && RootSearch.aliasOf(commands[other]) === alias)
         throw new Error("Alias “" + alias + "” is already used by " + ((root.byId[other] || {}).title || other))
     root.updateCommand(id, function(s) { if (alias) s.alias = alias; else delete s.alias })
     return alias
   }
 
   function submit(view, text) {
-    return { pop: true, toast: { style: "success", title: root.setAlias(view.commandId, text) ? "Alias saved" : "Alias removed" } }
+    if (!root.byId[view.commandId]) throw new Error("This command is gone")
+    var alias = root.setAlias(view.commandId, text, view.value)
+    return { pop: true, toast: { style: "success", title: alias ? "Alias saved" : "Alias removed" } }
   }
 
   // The toast for a command that was deleted, like a quicklink. Its alias and

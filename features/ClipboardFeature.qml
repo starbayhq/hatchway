@@ -11,7 +11,7 @@ Feature {
 
   readonly property var config: history.host.config
   onConfigChanged: history.prune()
-  kinds: ["clipboard"]
+  kinds: ["clipboard", "clipboard-name"]
   hotkey: "clipboard"
   function settingsTarget(id) { return "Clipboard History" }
   prefixes: ["clipboard:"]
@@ -21,7 +21,7 @@ Feature {
   })]
   supersedes: history.config.clipboardHistory ? ["omarchy:trigger.clipboard-history"] : []
   view: ({
-    layout: "split", placeholder: "Type to filter entries…", filters: ClipboardHistory.FILTERS,
+    layout: "split", placeholder: "Type to filter entries…", filters: ClipboardHistory.FILTERS, restoreById: true,
     empty: {
       glyph: "\uf0ea",
       title: history.config.clipboardHistory ? "No Clipboard Entries" : "Clipboard History Is Off",
@@ -31,9 +31,27 @@ Feature {
     }
   })
 
+  function viewSpec(view) {
+    if (view.kind === "clipboard") return history.view
+    return {
+      layout: "prompt", placeholder: "Name this entry…", submitTitle: "Save Name",
+      empty: { glyph: "\uf0ea", title: view.title, message: "Search by name or content. Leave the name blank to restore the original title." }
+    }
+  }
+
+  function submit(view, text) {
+    var e = history.entryFor(view.entryId), name = text.trim()
+    if (e.createdAt !== view.createdAt || (e.name || "") !== view.value)
+      throw new Error("Entry changed. Select it again.")
+    if (name === view.value) return { pop: true }
+    history.update((entries) => ClipboardHistory.rename(entries, e.id, name))
+    if (!history.entries.some(item => item.id === e.id)) throw new Error("This clipboard entry expired")
+    return { pop: true, toast: { style: "success", title: name ? "Entry renamed" : "Original title restored" } }
+  }
+
   readonly property var entries: store.loaded ? store.doc.entries : []
   // Forget the search on close or as soon as the history changes.
-  readonly property var searchCache: history.host.launcherOpen ? ({ entries: history.entries, titles: [] }) : null
+  readonly property var searchCache: history.host.launcherOpen ? ({ entries: history.entries, titles: [], paths: [] }) : null
   function opened() { pathReader.cancel(); history.prune() }
   function sections(request) {
     return ClipboardHistory.sections(history.entries, request.query, request.filter, Date.now(), RootSearch.relativeTime, history.searchCache)
@@ -51,7 +69,7 @@ Feature {
   }
   function actions(id) {
     var notebook = history.host.notebook, entry = history.entryFor(id), app = history.excludableApp(entry)
-    var list = ClipboardHistory.actionsFor(entry, history.host.activeApp()?.name, notebook.rowId, notebook.origin, Web)
+    var list = ClipboardHistory.actionsFor(entry, history.host.activeApp()?.name, notebook.rowId, notebook.origin, Web, history.entries)
     if (app) list.push({ id: "exclude-app:" + app, title: "Exclude App from Clipboard History", subtitle: entry.source.name || app, section: "configure", icon: "disable" })
     return list
   }
@@ -74,6 +92,10 @@ Feature {
       return { toast: { style: "success", title: "History cleared" } }
     }
     var e = history.entryFor(id)
+    if (action.startsWith("pin-earlier:") || action.startsWith("pin-later:")) {
+      history.update((entries) => ClipboardHistory.movePin(entries, e.id, action))
+      return { toast: { style: "success", title: "Pin moved" } }
+    }
     if (action.startsWith("logbook:") && ClipboardHistory.canShare(e))
       return history.host.notebook.perform("open", action, { rawQuery: e.text })
     if (action.startsWith("exclude-app:")) {
@@ -97,12 +119,17 @@ Feature {
         else history.copyPaths(e.text, 0)
         return { close: true }
       case "open-link":
-        history.host.openTarget(ClipboardHistory.filePaths(e.text)[0] || ClipboardHistory.linkOf(e))
+      case "open-private":
+        var target = action === "open-link" && e.categories.includes("file") ? ClipboardHistory.filePaths(e.text)[0] : ClipboardHistory.linkOf(e, Web)
+        if (!target) throw new Error("Select a file or a complete web address")
+        if (action === "open-private") history.host.browser.open(target, true)
+        else history.host.openTarget(target)
         return { close: true }
       case "save-snippet": return { push: { kind: "snippet", title: "Save as Snippet", snippet: { text: e.text } } }
       case "save-quicklink":
-        if (!ClipboardHistory.canShare(e)) throw new Error("Select a complete web address")
-        return Web.quicklinkPrompt(e.text)
+        return Web.quicklinkPrompt(ClipboardHistory.linkOf(e, Web))
+      case "rename":
+        return { push: { kind: "clipboard-name", title: "Rename Entry", entryId: id, createdAt: e.createdAt, value: e.name || "" } }
       case "pin":
       case "unpin":
         history.update((entries) => ClipboardHistory.setPinned(entries, e.id, action === "pin"), e.id)
@@ -198,7 +225,7 @@ Feature {
   }
   function save(copy, wanted, own) {
     var now = Date.now()
-    if (wanted && (copy.path || copy.text.trim())) history.note((entries) => ClipboardHistory.add(entries, copy, now, own))
+    if (wanted && (copy.path || copy.text.trim())) history.note((entries) => ClipboardHistory.add(entries, copy, now, own, Web))
     if (!history.entries.some((e) => e.path === copy.path)) history.deleteFiles([copy.path])
   }
 

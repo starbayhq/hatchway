@@ -35,6 +35,18 @@ test("your alias, then what you opened for the same text, comes first", () => {
   assert.deepEqual(root("web", { frecency: { "app:chromium": Frecency.recordVisit(null, NOW - 1000, "web") } }).results, ["Chromium", "Firefox"])
 })
 
+test("a copied desktop ID finds just that entry and respects filters, aliases and disabled apps", () => {
+  const rows = ["org.Work.Notes", "org.work.Notes"].map(id => Apps.appCandidate({ id, name: "Notes" })).concat(candidates[0])
+  const search = (q, settings) => RS.rootSections(rows, q, ctx(settings), deps).flatMap(s => s.rows.map(r => r.id))
+  const id = "org.Work.Notes.desktop"
+  assert.deepEqual(search(id), ["app:org.Work.Notes"])
+  assert.deepEqual(search(" " + id + " ", { filter: "applications" }), ["app:org.Work.Notes"])
+  assert.deepEqual(search(id, { filter: "commands" }), [])
+  assert.deepEqual(search(id, { commands: { "app:org.Work.Notes": { enabled: false } } }), [])
+  assert.deepEqual(search(id, { commands: { "app:firefox": { alias: id } } }), ["app:firefox", "app:org.Work.Notes"])
+  for (const part of ["org", "desktop", "Work", "org.Work.Notes.deskt"]) assert.deepEqual(search(part), [])
+})
+
 test("Applications skips indexing commands until the filter changes, including aliases", () => {
   let reads = 0
   const command = { id: "cmd", type: "command", title: "Open Document", get keywords() { reads++; return ["browse"] } }
@@ -78,6 +90,26 @@ test("a guess at something in Omarchy's menu that acts at once is never under â†
   assert.deepEqual(RS.submenuSections([muse], "install", "mouse", ctx(), deps), [])
 })
 
+test("initials cannot use the same part of a mixed-case title twice", () => {
+  const items = menu({ install: { label: "Install" }, "install.github": { label: "GitHub", action: "install" } })
+  const search = q => shown(RS.rootSections(items, q, ctx({ fallbacks: [{ title: "Search" }] }), deps))
+  assert.deepEqual(search("ghub").results, ["GitHub"])
+  assert.deepEqual(search("git hub").results, ["GitHub"])
+  assert.deepEqual(search("githhub"), { "fallback-commands": ["Search"], guesses: ["GitHub"] })
+  assert.deepEqual(search("githubhub"), { "fallback-commands": ["Search"] })
+})
+
+test("both menu languages rank as titles and their paths only narrow a result", () => {
+  const shipped = Menu.parse('{"system":{"label":"System"},"system.lock":{"label":"Lock","action":"lock"}}').items
+  const rows = Menu.candidates(Menu.buildTree(shipped, [], { system: { label: "Rechner" }, "system.lock": { label: "Sperren" } }))
+  const lock = rows[1]
+  rows.push(Apps.appCandidate({ id: "clock", name: "Clock" }))
+  for (const q of ["lock", "sperren", "system lock", "rechner sperren", "system sperren", "rechner lock"])
+    assert.equal(RS.rootSections(rows, q, ctx(), deps)[0].rows[0].id, lock.id, q)
+  for (const q of ["system", "rechner", "system rechner", "sl", "ls"])
+    assert.ok(!Matcher.hits(rows, q)[lock.id], q)
+})
+
 test("a submenu lists its children, and searches all below them", () => {
   const submenu = (query) => shown(RS.submenuSections(candidates, "trigger", query, ctx(), deps))
   assert.deepEqual([submenu(""), submenu("night")], [{ menu: ["Toggle"] }, { results: ["Nightlight"] }])
@@ -99,6 +131,15 @@ test("browsing and searching a submenu follow its declared parents even when the
 test("a day ago goes by the calendar, as the lists are split", () => {
   const at = (day, hour) => new Date(2026, 11, day, hour).getTime()
   assert.deepEqual([at(24, 23), at(24, 3), at(23, 23), at(22, 1)].map((ms) => RS.relativeTime(ms, at(25, 4))), ["5 h ago", "Yesterday", "2 days ago", "3 days ago"])
+})
+
+test("a copy from this morning is still from today on a 25-hour day", (t) => {
+  const zone = process.env.TZ
+  t.after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
+  process.env.TZ = "America/New_York"
+  const morning = Date.parse("2026-11-01T00:10:00")
+  assert.equal(RS.relativeTime(morning, Date.parse("2026-11-01T23:40:00")), "24 h ago")
+  assert.equal(RS.relativeTime(morning, Date.parse("2026-11-02T00:00:00")), "Yesterday")
 })
 
 test("favorites keep their order as they are added, moved and removed", () => {

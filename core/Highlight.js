@@ -3,9 +3,9 @@
 
 // The same folding as Matcher.transliterate (a core module never imports another).
 var TRANSLIT = {
-  "ß": "ss", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D",
+  "ß": "ss", "ẞ": "SS", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D",
   "ł": "l", "Ł": "L", "œ": "oe", "Œ": "OE", "þ": "th", "Þ": "Th", "ð": "d", "Ð": "D",
-  "ı": "i", "ħ": "h", "Ħ": "H"
+  "ı": "i", "ħ": "h", "Ħ": "H", "ς": "σ", "\u2010": "-", "\u2011": "-"
 }
 var SEPARATORS = /[\s\-_.\/()\[\]]+/g
 var BREAK = /[\s!-\/:-@\[-`{-~\u2000-\u200c\u200e-\u206f]/
@@ -27,7 +27,8 @@ function fold(ch) {
 // folding can drop characters (é as e + accent) or add them (ß → ss).
 function folded(text) {
   // ASCII folds one to one. Its indices already point into the original.
-  if (!/[^\x00-\x7f]/.test(text)) return { text: text.toLowerCase() }
+  if (!/[\t-\r]|[^\x00-\x7f]/.test(text)) return { text: text.toLowerCase() }
+  text = text.replace(/[^\S ]/g, " ")
   var out = "", from = [], to = []
   var cluster = 0, previous = ""
   for (var i = 0; i < text.length;) {
@@ -115,6 +116,16 @@ function ranges(title, query) {
   const whole = findWhole(title, t, q)
   let spans = whole >= 0 ? [span(t, whole, whole + q.length)]
     : (spell(title, t, q.replace(SEPARATORS, "")) || []).map((h) => span(t, h, h + 1))
+  // Search also accepts word starts in any order, some of which may be
+  // in the subtitle or keywords. Only mark the ones in this title.
+  if (!spans.length && /\s/.test(q)) {
+    for (const word of new Set(q.split(/\s+/))) {
+      if (!word) continue
+      const at = findWhole(title, t, word)
+      if (at >= 0 && startsWord(title, t, at)) spans.push(span(t, at, at + word.length))
+    }
+    spans.sort((a, b) => a[0] - b[0])
+  }
   if (SHAPED.test(title)) spans = wholeWords(title, spans)
   if (spans.length < 2) return spans
   return spans.reduce((out, span) => {

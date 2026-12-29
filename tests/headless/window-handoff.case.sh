@@ -89,10 +89,26 @@ close_launcher
 echo '{}' | stub_output hyprctl clients
 run_command builtin:switch-windows
 check "a non-list answer finishes the search" '.opened and .hasKeyboard and (.searchPending | not) and (.rows | length == 0)' true
+empty_title() { window_get emptyInfo | jq -r .emptyInfo.title; }
+check_output "a broken list isn't an empty workspace" "Couldn’t Read Windows" empty_title
+type_text news
+echo "[$client]" | stub_output hyprctl clients
+hold
+key Return
+asked
+key ctrl+k
+type_text copy
+key Return
+check_output "a stalled retry ignores its partial results" "Window List Timed Out" empty_title
+check "queued Enter keeps the query and filter" '.opened and .query == "news" and .panel.filter == "copy" and .selected == null' true
+release
+key Return
+check "Retry returns to the same search" '.query == "news" and .selected.title == "News"' true
+check "the waiting panel receives the new actions" '.panel.actions[0]' "Copy Window Title"
+check_output "no input carried through the error" "" first_dispatch
 close_launcher
 
 echo "a stalled lookup that printed a match"
-echo "[$client]" | stub_output hyprctl clients
 hold
 run_command app:firefox
 asked

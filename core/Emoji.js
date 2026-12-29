@@ -150,8 +150,8 @@ function actionsFor(c, tone, pinned, positions) {
   if (c.pinned && pinned) {
     var symbol = c.id.slice("emoji:".length)
     var before = pinNeighbor(pinned, positions, symbol, -1), after = pinNeighbor(pinned, positions, symbol, 1)
-    if (before >= 0) list.push({ id: "pin-earlier:" + pinned[before], title: "Move Pin Earlier", section: "pin", icon: "up" })
-    if (after >= 0) list.push({ id: "pin-later:" + pinned[after], title: "Move Pin Later", section: "pin", icon: "down" })
+    if (before >= 0) list.push({ id: "pin-earlier:" + pinned[before], title: "Move Pin Earlier", shortcut: "Ctrl Alt ↑", section: "pin", icon: "up" })
+    if (after >= 0) list.push({ id: "pin-later:" + pinned[after], title: "Move Pin Later", shortcut: "Ctrl Alt ↓", section: "pin", icon: "down" })
   }
   return list.concat([
     { id: "remove-recent", title: "Remove from Recently Used", shortcut: "Ctrl D", section: "delete", icon: "remove", destructive: true },

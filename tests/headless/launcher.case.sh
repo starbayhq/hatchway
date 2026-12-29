@@ -89,10 +89,21 @@ echo "a script command"
 open_launcher
 type_text "deploy"
 check "the script is selected" '[.selected.title, .searchPending] | join(",")' "Deploy Site,false"
+key shift+Tab
+check "Shift+Tab enters the last field from search" .argFocus 2
+key shift+Tab
+check "and steps back to the password" .argFocus 1
+key Escape
 key Return
 check "Enter goes to the first empty pill it needs" '[.opened, .argFocus] | map(tostring) | join(",")' "true,0"
 type_text "main"
 key Tab
+type_text "sec"
+key Down Page_Down ctrl+Down ctrl+n super+j F1 Escape
+type_text "ret"
+check "movement cannot spill a password into search" '[.query,.argFocus,.argValues.argument2]|join("|")' 'deploy|1|secret'
+key ctrl+comma Escape ctrl+z
+check "Back restores the branch and leaves the password blank" '[.argFocus,.argValues.argument1,.argValues.argument2,.argumentInputs[1].activeFocus]|join("|")' '1|main||true'
 type_text "secret"
 key Tab Right Right
 check "the pills keep their values" '.argValues | [.argument1, .argument2, .argument3] | join(",")' "main,secret,p"
@@ -107,6 +118,7 @@ key Tab ctrl+a
 type_text "fail"
 key Tab Tab Right Return
 check "a failure says so" '[.toast.style, .toast.title] | join(",")' "failure,No such branch"
+settle  # The footer positions the newly visible button on the next frame.
 click $(item_center toastButton)
 check "its button opens the toast's actions" '[.toastPanelOpen, (.panel.actions | join(","))] | join(":")' "true:Copy Error Message"
 key Return
@@ -216,10 +228,15 @@ check "nor does the second Enter of a double press" .alert "Shut Down"
 type_text "x"
 key BackSpace BackSpace ctrl+v
 check "and no key edits the text behind it" '[.alert, .query] | join(",")' "Shut Down,shutdown"
+confirm=$(items confirmationButton | jq -r '.[1] | "\(.x + .width/2 | round) \(.y + .height/2 | round)"')
 key Escape
 check "Esc takes it back" '[.alert, .opened, .query] | map(tostring) | join(",")' "null,true,shutdown"
+input "$(move $confirm)"
 key Return
+input press
 sleep 0.3
+input release
+check "an immediate click cannot confirm, even if released later" .alert "Shut Down"
 [[ $(call_count omarchy-system) == 0 ]] && pass "nothing has shut down" || bad "it shut down"
 key Return
 check_output "until Enter says so" 1 call_count omarchy-system

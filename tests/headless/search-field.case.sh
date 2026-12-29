@@ -43,6 +43,9 @@ key ctrl+x
 check "Ctrl+X cuts" '.query' ""
 key ctrl+v
 check "Ctrl+V pastes" '.query' fire
+printf 'https://example.org/%02000d#end' 1 | set_clipboard
+key ctrl+a ctrl+v
+check "an oversized paste cannot turn into an incomplete URL" '[.query,.queryInput.selectedText,.toast.style] | join("|")' 'fire|fire|failure'
 printf 'one\r\ntwo\nthree' | set_clipboard
 key ctrl+a ctrl+v
 check "a paste is one line and replaces the selection" '.query' "one two three"
@@ -52,6 +55,9 @@ key shift+Insert
 check "Shift+Insert pastes at the caret" '.query' "zero one two three"
 key super+a super+x super+v
 check "Super+A, X and V do the same" '.query' "zero one two three"
+printf 'teXt\u00a0Editor' | set_clipboard
+key ctrl+a ctrl+v
+check "a pasted nonbreaking space matches without rewriting the query" '[.selected.title, .query] | join("|")' $'Text Editor|teXt\u00a0Editor'
 
 echo "reopening"
 key ctrl+u
@@ -79,7 +85,7 @@ type_text "cpy"
 key Left Left
 type_text "o"
 check "typing goes to the action panel's filter" '[.panel.filter, .query] | join("|")' "copy|hello brave world"
-check_output "the popup names its own filter" "Search for actions…" label filterInput
+check_output "the popup names its own filter" "Search actions or shortcuts…" label filterInput
 one_caret "which has the only caret"
 click $(char_xy queryInput 17)
 check "a click on the search text closes the panel" '.actionPanelOpen' false

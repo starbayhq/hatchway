@@ -4,6 +4,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui as Ui
 import "../core/Icons.js" as Icons
+import "../core/Keymap.js" as Keymap
 
 Rectangle {
   id: panel
@@ -18,12 +19,15 @@ Rectangle {
   // The most it may take of the card, which can be shorter than a full panel.
   property real maximumHeight: Infinity
 
-  readonly property var visibleActions: {
-    var f = panel.filter.trim().toLowerCase()
-    return panel.actions.filter(function(a) { return !f || a.title.toLowerCase().indexOf(f) >= 0 })
-  }
+  readonly property var visibleActions: Keymap.filterActions(panel.actions, panel.filter,
+    panel.session.panelKind === "actions" ? panel.session.argAction : "")
 
   function rowHeight(a) { return Look.px(a.subtitle ? 52 : 34) }
+  FontMetrics {
+    id: titleMetrics
+    font.family: Look.fontFamily
+    font.pixelSize: Math.round(Style.font.body * Look.zoom)
+  }
   readonly property int sectionGap: Look.px(9)
   // Added up here: ListView only estimates contentHeight for rows it hasn't built.
   readonly property int rowsHeight: {
@@ -45,11 +49,28 @@ Rectangle {
     referenceItem: panel.Window.contentItem
   }
 
+  function select(index) {
+    pointerGate.reset()
+    panel.selectedIndex = index
+    list.positionViewAtIndex(index, ListView.Contain)
+  }
+
   function move(delta) {
     var n = panel.visibleActions.length
     if (n === 0) return
-    panel.selectedIndex = (panel.selectedIndex + delta + n) % n
-    list.positionViewAtIndex(panel.selectedIndex, ListView.Contain)
+    // Arrow keys wrap. A page stops at the ends, as in the result list.
+    var next = panel.selectedIndex + delta
+    panel.select(Math.abs(delta) === 1 ? (next + n) % n : Math.max(0, Math.min(next, n - 1)))
+  }
+
+  function jumpSection(direction) {
+    var rows = panel.visibleActions, at = panel.selectedIndex
+    if (!rows.length) return
+    var section = rows[at].section
+    while (rows[at] && rows[at].section === section) at += direction
+    if (at >= rows.length) return
+    if (direction < 0) while (at > 0 && rows[at - 1].section === rows[at].section) at--
+    panel.select(Math.max(0, at))
   }
 
   function activateSelected() {
@@ -57,7 +78,7 @@ Rectangle {
     if (a) panel.session.activatePopup(a.id)
   }
 
-  onFilterChanged: selectedIndex = 0
+  onFilterChanged: { panel.session.keepMoves(); pointerGate.reset(); selectedIndex = 0 }
   onActionsChanged: selectedIndex = 0
 
   height: Math.min(Look.px(360), panel.maximumHeight, panel.rowsHeight + separator.height + filterInput.height + Look.px(12))
@@ -145,8 +166,10 @@ Rectangle {
           anchors.rightMargin: Look.px(8)
           anchors.verticalCenter: parent.verticalCenter
           anchors.verticalCenterOffset: modelData.subtitle ? -Look.px(8) : 0
-          size: Style.font.body
-          text: modelData.title
+          font: titleMetrics.font
+          // Keep the distinguishing word when shortcuts leave little room.
+          text: modelData.shortTitle && titleMetrics.advanceWidth(modelData.title) > width ? modelData.shortTitle : modelData.title
+          Accessible.name: modelData.title
           // Softened toward the text color: some themes' red alone is too
           // close to the background to read.
           color: modelData.destructive ? Qt.tint(Look.foreground, Util.alpha(Commons.Color.urgent, 0.6)) : action.ink
@@ -217,6 +240,20 @@ Rectangle {
     color: Util.alpha(Look.foreground, 0.1)
   }
 
+  HintButton {
+    id: shortcuts
+    objectName: "shortcutsButton"
+    anchors.right: parent.right
+    anchors.rightMargin: Look.px(8)
+    anchors.verticalCenter: filterInput.verticalCenter
+    visible: panel.session.panelKind === "actions"
+    title: panel.width >= Look.px(300) ? "Keys" : ""
+    titleOpacity: 0.7
+    keys: "F1"
+    Accessible.name: "Keyboard Shortcuts"
+    onClicked: panel.session.toggleGuide()
+  }
+
   LineInput {
     id: filterInput
     objectName: "filterInput"
@@ -224,14 +261,15 @@ Rectangle {
     anchors.right: parent.right
     anchors.bottom: parent.bottom
     anchors.leftMargin: Look.px(14)
-    anchors.rightMargin: Look.px(14)
+    anchors.rightMargin: Look.px(14) + (shortcuts.visible ? shortcuts.width : 0)
     height: Look.px(38)
     value: panel.filter
     onEdited: function(text) { panel.filter = text }
     keyFilter: panel.session.handleKey
     active: true
     caretKeys: panel.session.general.navigationBindings
-    placeholder: panel.placeholder
+    placeholder: shortcuts.visible && width < Look.px(195) ? "Action or keys…" : panel.placeholder
+    Accessible.name: panel.placeholder
     color: Look.foreground
     caretColor: Look.accent
     caretWidth: Math.max(1, Style.space(2))

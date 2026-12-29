@@ -18,10 +18,12 @@ function command(def) {
   return out
 }
 
+function aliasOf(settings) { return settings?.alias ? String(settings.alias).toLowerCase() : "" }
+
 function decorate(candidate, ctx, deps) {
   var out = Object.assign({}, candidate)
   var settings = ctx.commands?.[candidate.id], visits = ctx.frecency?.[candidate.id]
-  out.alias = settings?.alias ? String(settings.alias).toLowerCase() : ""
+  out.alias = aliasOf(settings)
   out.favoriteOrder = typeof settings?.favoriteOrder === "number" ? settings.favoriteOrder : null
   out.frecency = visits ? deps.Frecency.score(visits.anchor, ctx.nowMs / 1000) : 1
   out.openedAt = visits ? visits.openedAt : null
@@ -41,10 +43,12 @@ function relativeTime(ms, nowMs) {
   var s = Math.max(0, Math.round((nowMs - ms) / 1000))
   if (s < 60) return "Just now"
   if (s < 3600) return Math.floor(s / 60) + " min ago"
-  if (s < 86400) return Math.floor(s / 3600) + " h ago"
-  // By the calendar, as the lists are split. A day the clocks change has 23 or 25 hours.
-  var d = Math.round((new Date(nowMs).setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 86400000)
-  return d < 2 ? "Yesterday" : d + " days ago"
+  if (s >= 86400) {
+    // Even 24 hours ago can be today when the clocks go back.
+    var d = Math.round((new Date(nowMs).setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 86400000)
+    if (d > 0) return d === 1 ? "Yesterday" : d + " days ago"
+  }
+  return Math.floor(s / 3600) + " h ago"
 }
 
 // The root dropdown (Ctrl+P), which narrows root search by type.
@@ -186,7 +190,7 @@ function aboutFor(c, own, nowMs) {
   }
   add("Title", c.title)
   add("Type", c.typeLabel)
-  add("Location", c.subtitle)
+  if (c.subtitle !== c.typeLabel) add("Location", c.subtitle)
   add("ID", c.id)
   own.forEach(function(r) { add(r.label, r.value) })
   add("Arguments", (c.arguments || []).map(function(a) { return a.name + (a.required ? "" : " (optional)") }).join(", "))
@@ -201,7 +205,7 @@ function aboutFor(c, own, nowMs) {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    FILTERS: FILTERS, command: command, decorate: decorate, relativeTime: relativeTime,
+    FILTERS: FILTERS, command: command, aliasOf: aliasOf, decorate: decorate, relativeTime: relativeTime,
     rootSections: rootSections, submenuSections: submenuSections, actionsFor: actionsFor, reorderFavorites: reorderFavorites,
     missingArgument: missingArgument, aboutFor: aboutFor
   }

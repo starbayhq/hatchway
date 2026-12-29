@@ -37,6 +37,8 @@ check_output "and Enter does" "url=https://github.com/omacom" opened
 open_launcher
 
 echo "quicklinks"
+bad_tags=$(call rootSearch.submit '{"view":{"kind":"quicklink","field":"title","link":"https://example.org","tags":"work"},"text":"Docs"}' | jq .ok)
+[[ $bad_tags == false ]] && pass "a malformed tag list is refused before saving" || bad "invalid tags reached the store"
 type_text "create quick"
 settle
 key Tab
@@ -84,7 +86,25 @@ key Return
 check "a changed command keeps the argument private" '[.opened,.toast.style,.argValues.crate] | join("|")' 'true|failure|held value'
 key Escape
 check "leaving the argument refreshes the link without reusing its value" '.argValues.crate // "empty"' empty
+key ctrl+alt+c
+type_text "a draft"
+key ctrl+comma
+replace_link 'https://changed.example.test/{crate}'
+key Escape
+check "Back never restores answers to a different destination" '[.selected.title,.argFocus,.argValues.crate]|join("|")' 'Crates|-1|'
+replace_link 'https://docs.rs/{crate}'
 check_output "neither replacement opened a browser" "" calls omarchy-launch-browser
+
+key ctrl+e
+check "Ctrl+E opens the address for editing" '[.view,.query] | join("|")' 'quicklink|https://docs.rs/{crate}'
+key ctrl+a
+type_text 'https://draft.example.test/{crate}'
+replace_link 'https://newer.example.test/{crate}'
+key Return
+check "a concurrent edit keeps the draft open" '[.view,.query,.toast.style] | join("|")' 'quicklink|https://draft.example.test/{crate}|failure'
+check_output "the newer address survives" 'https://newer.example.test/{crate}' current_link
+key Escape
+replace_link 'https://docs.rs/{crate}'
 
 key ctrl+u
 type_text "google"
@@ -95,9 +115,7 @@ check "but not a search you turned off" "$titles" "Search DuckDuckGo|Crates|Sear
 key ctrl+u
 type_text "crates"
 settle
-key ctrl+k
-type_text "rename"
-key Return
+key ctrl+r
 check "renaming asks for the name" '[.view, .query] | join(" ")' "quicklink Crates"
 key Down ctrl+1 ctrl+d
 sleep 0.2
@@ -125,6 +143,12 @@ type_text "rd"
 key Return
 check "it takes an alias" .toast.title "Alias saved"
 settle
+tags() { call quicklinks.getAll | jq -c '[.data[] | .tags // []]'; }
+key ctrl+shift+t
+check "tag editing starts empty" '[.view,.query] | join("|")' 'quicklink|'
+type_text "Work, #work, Docs"
+key Return
+check_output "a tag keeps its first spelling" '[["Work","Docs"]]' tags
 key ctrl+d
 check "Ctrl+D deletes" .toast.title "Rust Docs deleted"
 aliases() { jq -r '[.commands[].alias // empty] | join(",")' "$HEADLESS_DIR/home/.local/share/hatchway/db/settings.json"; }
@@ -138,7 +162,8 @@ restart_launcher
 check_output "it survives a restart" "Rust Docs https://docs.rs/{crate}" quicklinks
 forget_calls
 open_launcher
-type_text "rust docs"
+type_text "#work rust"
+check "a tag and name still find the restored link" .selected.title "Rust Docs"
 key ctrl+k
 type_text "duplicate"
 key Return
@@ -146,7 +171,41 @@ check "duplicating asks only for a name" '[.view,.query] | join("|")' 'quicklink
 type_text "Rust Copy"
 key Return
 check_output "both quicklinks keep the placeholder" "Rust Docs https://docs.rs/{crate}, Rust Copy https://docs.rs/{crate}" quicklinks
+check_output "the duplicate starts with the same tags" '[["Work","Docs"],["Work","Docs"]]' tags
 check_output "duplication leaves the browser closed" "" calls omarchy-launch-browser
+
+echo "editing tags on a duplicate"
+key ctrl+u
+type_text "rust copy"
+check "the copy is selected" .selected.title "Rust Copy"
+key ctrl+k
+type_text tags
+key Return
+check "the list is ready to edit" .query "Work, Docs"
+key ctrl+a
+type_text Draft
+links=$HEADLESS_DIR/home/.local/share/hatchway/db/quicklinks.json
+jq '.quicklinks[-1].tags = ["Latest"]' "$links" >"$links.new" && mv "$links.new" "$links"
+check_output "the other edit came in" '[["Work","Docs"],["Latest"]]' tags
+key Return
+check "a conflict keeps the draft" '[.view,.query,.toast.style] | join("|")' 'quicklink|Draft|failure'
+key Escape ctrl+shift+t
+check "a fresh edit has the new tags" .query Latest
+key ctrl+u Return
+check_output "clearing the copy's tags leaves the original alone" '[["Work","Docs"],[]]' tags
+
+echo "a quicklink disappears during argument entry"
+key Tab
+type_text serde
+jq '.quicklinks |= map(select(.title != "Rust Copy"))' "$links" >"$links.new" && mv "$links.new" "$links"
+has_copy() { call rootSearch.search '{"query":"rust copy"}' | jq -r 'any(.data[].rows[]; .title == "Rust Copy")'; }
+check_output "the copy is gone from search" false has_copy
+key Return
+check "Enter explains how to leave the missing command" '[.argValues.crate,.toast.title] | join("|")' 'serde|Command unavailable. Press Esc to leave the field.'
+key Escape
+check "the answer stays out of search" '[.query,.argFocus,.argValues.crate] | join("|")' 'rust copy|-1|'
+check_output "the missing link opened nothing" "" calls omarchy-launch-browser
+
 key ctrl+u
 type_text "create quick"
 settle
@@ -167,13 +226,43 @@ key Return
 check_output "the browser gets the filled link" "url=http://localhost:3030?find=steel%20frame" opened
 close_launcher
 
+echo "editing a local address"
+forget_calls
+open_launcher
+type_text "local docs"
+key ctrl+e ctrl+a
+type_text "localhost:bad"
+key Return
+check "a malformed port isn't saved as an app link" '[.view,.query,.toast.style] | join("|")' 'quicklink|localhost:bad|failure'
+key ctrl+a
+type_text "[::1]:{port}/help pages/{topic}"
+key Return ctrl+alt+c
+check "an immediate Copy uses the new fields" '[.view,.argFocus,(.argumentInputs | length)] | join("|")' 'root|0|2'
+type_text "65536"
+key Tab
+type_text "menu actions"
+key Return
+check "a bad port keeps both answers editable" '[.argValues.port,.argValues.topic,.toast.style] | join("|")' '65536|menu actions|failure'
+key ctrl+shift+n ctrl+k
+check "changing to a private window survives a rejected port" .panel.actions[0] "Open in Private Window"
+key Escape ctrl+alt+c ctrl+k
+check "switching back to Copy also survives validation" .panel.actions[0] "Copy Search Link"
+key Escape
+key shift+Tab ctrl+a
+type_text "8080"
+key Return
+check_output "the corrected link encodes both kinds of spaces" "http://[::1]:8080/help%20pages/menu%20actions" get_clipboard
+check_output "the draft never reached another app" "" calls xdg-open
+check_output "no search opened" "" calls omarchy-launch-browser
+close_launcher
+
 echo "saving an address without opening it"
 save_link() { key ctrl+k; type_text "save as quicklink"; key Return; }
 last_link() { call quicklinks.getAll | jq -r '.data[-1] | .title + " " + .link'; }
 forget_calls
 open_launcher
 type_text "example.org/guide?x=1&y=2#intro"
-save_link
+key ctrl+shift+s
 check "only a name is needed" '[.view,.query] | join("|")' 'quicklink|'
 key Return
 check "an empty name is refused" .toast.title "Type a name first"
@@ -186,7 +275,7 @@ printf %s https://example.org/reference | set_clipboard
 open_view builtin:clipboard-history
 type_text "reference"
 check "the link is selected" .selected.title https://example.org/reference
-save_link
+key ctrl+shift+s
 key Escape
 check "cancelling returns to the copy" .view clipboard
 save_link

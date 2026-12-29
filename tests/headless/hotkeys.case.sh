@@ -10,6 +10,7 @@ before_launch() {
   echo 'exec setsid uwsm-app -- folio' >"$HEADLESS_DIR/omarchy/bin/omarchy-launch-files"
   cat >"$HEADLESS_DIR/fakebin/omarchy-menu-keybindings" <<'SH'
 #!/bin/bash
+trap 'touch "$HEADLESS_DIR/stopped"; exit 1' TERM
 cat "$HEADLESS_DIR/stub-output/omarchy-menu-keybindings"
 echo read >>"$HEADLESS_DIR/reads"
 while [[ -e $HEADLESS_DIR/hold ]]; do sleep 0.02; done
@@ -87,6 +88,25 @@ rm "$HEADLESS_DIR/no-browser"
 open_launcher
 close_launcher
 check_output "a failed default lookup is retried with unchanged binds" 'Super H' shortcut music
+
+# Shorten the deadline only for the deliberately stalled records helper.
+cat >"$HEADLESS_DIR/fakebin/timeout" <<'SH'
+#!/bin/bash
+if [[ $1 == -k && $4 == bash && $6 == *'omarchy-menu-keybindings --records'* && -f $HEADLESS_DIR/hold ]]; then
+  set -- "$1" "$2" 0.6 "${@:4}"
+fi
+exec /usr/bin/timeout "$@"
+SH
+chmod +x "$HEADLESS_DIR/fakebin/timeout"
+touch "$HEADLESS_DIR/hold"
+binding I
+event 'configreloaded>>'
+check_output "a stuck records helper is stopped" "" test -f "$HEADLESS_DIR/stopped"
+check_output "partial records leave the last hint intact" 'Super H' shortcut music
+rm "$HEADLESS_DIR/hold"
+open_launcher
+close_launcher
+check_output "a later close can refresh again" 'Super I' shortcut music
 
 open_launcher
 binding J

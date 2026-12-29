@@ -4,6 +4,7 @@
 var GLYPHS = {
   open: "\uf08e",                      // nf-fa-external_link
   openNew: "\uf2d2",                   // nf-fa-window_restore
+  privateWindow: "\uf21b",             // nf-fa-user_secret
   switchTo: "\uf0ec",                  // nf-fa-exchange
   run: "\uf04b",                       // nf-fa-play
   menu: "\uf0c9",                      // nf-fa-reorder
@@ -18,6 +19,7 @@ var GLYPHS = {
   up: "\uf062",                        // nf-fa-arrow_up
   down: "\uf063",                      // nf-fa-arrow_down
   alias: "\uf02b",                     // nf-fa-tag
+  tags: "\uf02c",                      // nf-fa-tags
   aliasRemove: "\udb84\ude20",         // nf-md-tag_off
   reset: "\uf0e2",                     // nf-fa-undo
   disable: "\uf05e",                   // nf-fa-ban

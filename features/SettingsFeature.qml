@@ -107,7 +107,7 @@ Feature {
     if (view.section) return out.filter((s) => s.title === view.section)
     var commands = settings.store.loaded ? settings.store.doc.commands : {}, ids = Object.keys(commands)
     var off = settings.commandRows("setting-enable:", ids.filter((id) => commands[id].enabled === false), ["disabled commands"], () => ({ typeLabel: "Off" }))
-    var aliased = settings.commandRows("setting-alias:", ids.filter((id) => commands[id].alias), ["alias", "aliases"], (id) => ({ alias: commands[id].alias }))
+    var aliased = settings.commandRows("setting-alias:", ids.filter((id) => commands[id].alias), ["alias", "aliases"], (id) => ({ alias: RootSearch.aliasOf(commands[id]) }))
     var advanced = out.pop()
     advanced.rows.push({ id: "setting-file", title: "Open Config File", subtitle: settings.host.paths.configFile.replace(settings.host.paths.home, "~"), glyph: "\uf0ad", keywords: ["config.json", "edit"] })
     if (off.length) out.push({ id: "settings-disabled", title: "Disabled Commands", rows: off })
@@ -169,7 +169,7 @@ Feature {
     return { title: "Delete Older Copies?", message: "Copies older than " + Settings.valueTitle(row.setting, next).toLowerCase() + " are deleted. Pinned ones stay.", primary: "Delete", destructive: true }
   }
 
-  function perform(action, id) {
+  function perform(action, id, request) {
     var row = settings.parse(id), root = settings.host.root, setting = row.setting
     if (row.kind === "jump") return settings.openTarget(row.target)
     if (row.kind === "-file" || action === "open-config") {
@@ -183,7 +183,7 @@ Feature {
     if (row.kind === "-alias" && action !== "remove") return root.perform("set-alias", row.command, {})
     // Also of a command that is gone.
     if (row.kind === "-alias") {
-      root.setAlias(row.command, "")
+      root.setAlias(row.command, "", request.alias)
       return { toast: { style: "success", title: "Alias removed" } }
     }
     var value = settings.valueOf(setting)
@@ -205,8 +205,10 @@ Feature {
     return { push: { kind: "setting", title: setting.title, key: setting.key } }
   }
 
-  function ask(setting, title, old) {
-    return { push: { kind: "setting-text", title: title, key: setting.key, old: old, value: old === undefined ? "" : String(old) } }
+  function ask(setting, title, initial) {
+    // A suggested Logbook address can fill an empty setting.
+    var old = setting.type === "list" ? initial : settings.valueOf(setting)
+    return { push: { kind: "setting-text", title: title, key: setting.key, old: old, value: initial === undefined ? "" : String(initial) } }
   }
 
   function choose(action, setting, value, option) {
@@ -232,7 +234,7 @@ Feature {
 
   function submit(view, text) {
     var setting = Settings.find(view.key)
-    settings.save(setting, Settings.typed(setting, settings.valueOf(setting), text, setting.type === "list" ? view.old : undefined))
+    settings.save(setting, Settings.typed(setting, settings.valueOf(setting), text, view.old))
     return { pop: true }
   }
 

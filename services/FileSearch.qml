@@ -17,9 +17,11 @@ Item {
   required property bool hidden
   required property bool open
 
-  property bool listed: false
   property int listStatus: 0
   property int searchStatus: 0
+  readonly property int missingAddress: -1
+  readonly property int failedLookup: -2
+  readonly property int unreadableFolder: -3
   signal listChanged()
 
   // ------------------------------------------------------------ the list
@@ -35,23 +37,26 @@ Item {
     Qt.callLater(service.listChanged)
   }
 
-  // The next opening always scans again. Remove the list from the runtime
-  // directory (usually in RAM) once the current scan has finished.
+  // The next opening scans again. Stop reading names as soon as the
+  // view closes, then remove the list and any unfinished replacement.
   onOpenChanged: if (!service.open && service.listingFor) {
     service.listingFor = ""
-    service.runLister()
+    service.listStatus = service.searchStatus = 0
+    service.runLister(true)
   }
   function refresh() {
     if (!service.open) return
+    var replacing = !!service.listingFor && service.listingFor !== service.options
     service.listingFor = service.options
-    service.runLister()
+    service.runLister(replacing)
   }
 
   // Serialize removal and scanning. A quick reopen supersedes a queued removal.
   property bool again: false
-  function runLister() {
+  function runLister(stopScan) {
     service.again = lister.running
-    lister.running = true
+    if (service.again && stopScan) lister.running = false
+    else lister.running = true
   }
 
   Process {
@@ -71,7 +76,6 @@ Item {
       if (service.again) { service.runLister(); return }
       if (!service.listingFor) return
       service.listStatus = exitCode
-      service.listed = true
       service.listChanged()
     }
   }
@@ -94,25 +98,35 @@ Item {
       return
     }
     finder.queue({ timeout: 5, script: service.scripts[kind], parameters: [service.listPath], input: input, done: (text, code) => {
-      // A stalled lookup may have printed some matches before it stopped.
-      var timedOut = service.expired(code)
-      service.searchStatus = timedOut ? code : kind === "folder" ? 0 : service.listStatus
-      done(timedOut ? [] : Files.parse(text, folder))
+      // Failed lookups can have printed a partial answer. A queued Enter
+      // must never reach a match from one of those.
+      if (code) {
+        service.searchStatus = service.expired(code) ? code : kind === "folder" ? service.unreadableFolder : service.failedLookup
+        done([])
+        return
+      }
+      service.searchStatus = kind === "address" && !text ? service.missingAddress : kind === "paths" ? service.listStatus : 0
+      done(Files.parse(text, folder))
     } })
   }
   function cancel() { finder.cancel() }
   Script { id: finder }
 
+  // rg exits 1 for no hits. It can also lose its reader once awk has enough.
+  readonly property string lookup: 'set -o pipefail
+    matches() { rg --no-config -i "$@" 2>/dev/null; case $? in 0|1|141) return 0;; *) return 2;; esac; }
+    '
   readonly property var scripts: ({
-    // Patterns for the last word and the exact name, then a line per word. The
+    // Patterns for the last word, stem and complete name, then a line per word. The
     // better matches come first: every word in the name, the first at its start;
     // every word in the name; or the others in its folders, like "proj readme". A
     // file is there twice when one of the folders to search is inside another.
     // Only remember duplicates for the files we keep: "." can match almost all.
     // At the cutoff, let rg find exact names farther down. For one word it
     // can find the remaining prefixes too, without awk reading every match.
-    search: 'cd ~ && IFS= read -r last && IFS= read -r exact && exec 3<&0 || exit
-      mapfile -t hits < <(rg --no-config -i -f <(printf "%s\\n" "$last") "$1" | awk \'
+    // Even the stem matches can fill a page with report.pdf.001, .002, …
+    search: service.lookup + 'cd ~ && IFS= read -r last && IFS= read -r exact && IFS= read -r literal && exec 3<&0 || exit
+      mapfile -t hits < <(matches -f <(printf "%s\\n" "$last") "$1" | awk \'
         NR == FNR { words[++n] = $0; next }
         {
           path = name = tolower($0); sub(/.*\\//, "", name); outside = 0
@@ -123,51 +137,103 @@ Item {
           found[rank] = found[rank] $0 "\\n"
           if (count[0] == 400 || (n == 1 && count[0] + count[1] == 400)) exit
         }
-        END { printf "%s%s%s", found[0], found[1], found[2] }\' /dev/fd/3 - | head -n 400)
-      if (( ${#hits[@]} == 400 )); then
+        END { printf "%s%s%s", found[0], found[1], found[2] }\' /dev/fd/3 -)
+      wait "$!" || exit 2
+      if (( ${#hits[@]} >= 400 )); then
+        mapfile -t names < <(matches -m 400 -f <(printf "%s\\n" "$exact") "$1")
+        wait "$!" || exit 2
         {
-          rg --no-config -i -m 400 -f <(printf "%s\\n" "$exact") "$1"
-          if [[ $exact != *" "* ]]; then rg --no-config -i -m 400 -f <(printf "(^|/)%s\\n" "$last") "$1"; fi
+          if (( ${#names[@]} == 400 )); then matches -m 400 -f <(printf "%s\\n" "$literal") "$1" || exit 2; fi
+          if (( ${#names[@]} )); then printf "%s\\n" "${names[@]}"; fi
+          if [[ $exact != *" "* ]]; then matches -m 400 -f <(printf "(^|/)%s\\n" "$last") "$1" || exit 2; fi
           printf "%s\\n" "${hits[@]}"
-        } | awk \'!seen[$0]++\' | head -n 400
+        } | awk \'!seen[$0]++ && kept++ < 400\'
       elif (( ${#hits[@]} )); then printf "%s\\n" "${hits[@]}"; fi | ' + service.describe,
-    // A folder, then the pattern for its names. Only stat matching entries.
-    folder: 'IFS= read -r folder && cd -P -- "$folder" || exit
-      rg --no-config -i -m 5000 -f - <(find . -mindepth 1 -maxdepth 1 ! -name "*\n*" -printf "%P\\n" 2>/dev/null) | ' + service.describe,
+    // Include the exact name even if it comes after 5,000 other prefixes.
+    folder: service.lookup + 'IFS= read -r folder && IFS= read -r name && cd -P -- "$folder" 2>/dev/null && exec 3<&0 || exit
+      {
+        if [[ $name != . && $name != .. && -e $name ]]; then printf "%s\\n" "$name"; fi
+        { find . -mindepth 1 -maxdepth 1 ! -name "*\n*" -printf "%P\\n" 2>/dev/null || [[ $? == 141 ]]; } | matches -m 5000 -f /dev/fd/3
+      } | ' + service.describe,
     // A path a line.
-    paths: service.describe
+    paths: service.describe,
+    address: service.describe
   })
-  // Paths that are gone drop out.
-  readonly property string describe: 'tr "\\n" "\\0" | find -L -files0-from - -maxdepth 0 ! -type l -printf "%T@\\t%s\\t%y\\t%p\\n" 2>/dev/null'
+  // A missing path makes find exit 1. Keep the others.
+  readonly property string revision: "%D:%i:%C@"
+  readonly property string describe: 'tr "\\n" "\\0" | { find -L -files0-from - -maxdepth 0 ! -type l -printf "%T@\\t%s\\t%y\\t'
+    + service.revision + '\\t%p\\n" 2>/dev/null || [[ $? == 1 ]]; }'
+
+  // The file may have been replaced while its action panel was open.
+  // Check again just before giving the path to gio.
+  Script { id: trasher }
+  function trash(file, done) {
+    if (trasher.running) throw new Error("Still moving the last one to the Trash")
+    trasher.queue({ input: file.path + "\n" + file.revision + "\n", script: '
+      IFS= read -r path && IFS= read -r expected || exit 1
+      current=$(printf "%s\\0" "$path" | find -L -files0-from - -maxdepth 0 -printf "' + service.revision + '" 2>/dev/null) || exit 42
+      [[ -n $current && $current == "$expected" ]] || exit 42
+      exec gio trash -- "$path"', done: (_, code) => done(code === 0, code === 42) })
+  }
 
   // ------------------------------------------------------------- previews
 
   property int previews: 0
+  property bool mayHavePicture: false
   Script { id: previewer }
 
-  // done({image, text}), unless another preview is asked for first.
+  // Serialize cleanup with rendering, including a rapid close and reopen.
+  readonly property string clearPictures: 'rm -f -- "$1"/preview-*.png'
+  function clearPreview() {
+    if (!service.mayHavePicture) return
+    previewer.cancel()
+    service.mayHavePicture = false
+    previewer.queue({ script: service.clearPictures, parameters: [service.directory] })
+  }
+
+  // done({image, text, notice}), unless another preview is asked for first.
   function preview(path, done) {
-    previewer.queue({ script: service.previewScript, parameters: [service.directory + "/preview-" + ++service.previews], input: path + "\n", done: (output) => {
-      const [type, picture, ...text] = output.split("\n"), itself = Files.isPicture(type)
-      done({ image: picture || (itself ? path : ""), text: itself ? "" : text.join("\n") })
+    // One deadline covers detection, listing and rendering. Cancelling
+    // the timeout also stops the renderer when the selection moves.
+    previewer.cancel()
+    service.mayHavePicture = true
+    previewer.queue({ timeout: 5, script: service.previewScript,
+      parameters: [service.directory, String(++service.previews), service.hidden ? "-A" : ""],
+      input: path + "\n", done: (output, code) => {
+        if (code) {
+          service.clearPreview()
+          done({ notice: service.expired(code) ? "Preview timed out" : "Preview unavailable" })
+          return
+        }
+        const [type, picture, ...lines] = output.split("\n")
+        const more = type === "inode/directory" && !!lines[Files.PREVIEW_ITEMS]
+        const text = (more ? lines.slice(0, Files.PREVIEW_ITEMS) : lines).join("\n")
+        service.mayHavePicture = !!picture
+        if (picture || Files.isPicture(type)) done({ image: picture || path })
+        else if (text) done({ text: text, more: more })
+        else done({ notice: type === "inode/directory" ? "No visible items" : type === "inode/x-empty" ? "Empty file" : "Preview unavailable" })
     } })
   }
 
   // The type, the picture made of it if any, then text.
-  readonly property string previewScript: 'umask 077; IFS= read -r path; rm -f -- "${1%-*}"-*.png
+  readonly property string previewScript: service.clearPictures + '
+      umask 077; IFS= read -r path; out=$1/preview-$2
       if [[ -d $path ]]; then
-        cd -P -- "$path" && printf "inode/directory\\n\\n" && ls -A --group-directories-first | head -n 60
-        exit
+        cd -P -- "$path" 2>/dev/null || exit 1
+        printf "inode/directory\\n\\n"
+        ls -q --group-directories-first ${3:+"$3"} 2>/dev/null | head -n ' + (Files.PREVIEW_ITEMS + 1) + '
+        case ${PIPESTATUS[0]} in 0|141) exit 0;; *) exit 1;; esac
       fi
-      [[ -f $path ]] && exec <"$path" || exit
-      type=$(file -Lb --mime-type /dev/stdin); picture=
+      [[ -f $path ]] && exec <"$path" || exit 1
+      type=$(file -Lb --mime-type /dev/stdin) || exit 1
+      picture=
       case $type in
-        video/*) timeout 5 ffmpegthumbnailer -s 640 -i /dev/stdin -o "$1.png" ;;
-        application/pdf) timeout 5 pdftoppm -png -singlefile -scale-to 900 /dev/stdin "$1" ;;
-      esac &>/dev/null
-      [[ -s $1.png ]] && picture=$1.png
+        video/*) ffmpegthumbnailer -s 640 -i /dev/stdin -o "$out.png" ;;
+        application/pdf) pdftoppm -png -singlefile -scale-to 900 /dev/stdin "$out" ;;
+      esac &>/dev/null || exit 1
+      if [[ -e $out.png ]]; then [[ -s $out.png ]] || exit 1; picture=$out.png; fi
       printf "%s\\n%s\\n" "$type" "$picture"
       case $type in
-        text/*|*/json|*+json|*/xml|*+xml|*/javascript|*/x-shellscript|*/toml|*/yaml|*/x-yaml|*/x-ndjson|*/sql) head -c 12000 ;;
+        text/*|*/json|*+json|*/xml|*+xml|*/javascript|*/x-shellscript|*/toml|*/yaml|*/x-yaml|*/x-ndjson|*/sql) head -c ' + Files.PREVIEW_BYTES + ' ;;
       esac 2>/dev/null'
 }

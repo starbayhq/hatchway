@@ -14,4 +14,5 @@ Logo 1.0 Logo.qml
 singleton Look 1.0 Look.qml
 OutputView 1.0 OutputView.qml
 ResultRow 1.0 ResultRow.qml
+ScrollColumn 1.0 ScrollColumn.qml
 Session 1.0 Session.qml

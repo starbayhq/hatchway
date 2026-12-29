@@ -29,46 +29,64 @@ Feature {
   function commandActions(candidate) {
     if (candidate.id === "builtin:create-quicklink") return [{ id: "open", title: "Create Quicklink", icon: "open" }]
     var list = [{ id: "open", title: candidate.arguments.length ? "Search" : "Open Link", icon: candidate.arguments.length ? "search" : "open" }]
+    if (web.isQuicklink(candidate))
+      list.push({ id: "copy-link", title: candidate.arguments.length ? "Copy Template" : "Copy Link",
+        shortTitle: candidate.arguments.length ? "Template" : "", shortcut: "Ctrl Shift C", section: "copy", icon: "copy" })
+    if (candidate.arguments.length) list.push(Web.COPY_SEARCH)
+    if (/^https?:\/\//i.test(candidate.url)) list.push(Web.OPEN_PRIVATE)
     if (!web.isQuicklink(candidate)) return list
     return list.concat([
-      { id: "copy-link", title: "Copy Link", shortcut: "Ctrl Shift C", section: "copy", icon: "copy" },
-      { id: "edit-name", title: "Rename Quicklink", shortcut: "", section: "edit", icon: "edit" },
-      { id: "edit-link", title: "Edit Link", shortcut: "", section: "edit", icon: "edit" },
+      { id: "edit-name", title: "Rename Quicklink", shortcut: "Ctrl R", section: "edit", icon: "edit" },
+      { id: "edit-link", title: "Edit Link", shortcut: "Ctrl E", section: "edit", icon: "edit" },
+      { id: "edit-tags", title: "Edit Tags", shortcut: "Ctrl Shift T", section: "edit", icon: "tags" },
       { id: "duplicate", title: "Duplicate Quicklink", section: "edit", icon: "link" },
       { id: "delete-entry", title: "Delete Quicklink", shortcut: "Ctrl D", section: "edit", icon: "remove", destructive: true }
     ])
   }
-  function commandAbout(candidate) { return [{ label: "URL", value: candidate.url }] }
+  function commandAbout(candidate) {
+    var rows = [{ label: "URL", value: candidate.url }]
+    if (candidate.tags?.length) rows.push({ label: "Tags", value: candidate.tags.join(", ") })
+    return rows
+  }
 
   // A held row can outlive its destination. Named commands also lag the store
   // until root search rebuilds. Direct IPC actions have no displayed row.
-  function checkLink(request, url, id) {
-    if ((request.targetUrl !== undefined && request.targetUrl !== url)
-        || (id !== undefined && web.quicklinks.find((q) => q.id === id)?.link !== url))
-      throw new Error("Quicklink changed. Select it again.")
+  function checkLink(request, url) {
+    var target = request.targetKey ?? request.targetUrl
+    if (target !== undefined && target !== url) throw new Error("Quicklink changed. Select it again.")
   }
 
   function run(action, candidate, request) {
-    var id = candidate.id.slice("quicklink:".length)
-    if (web.isQuicklink(candidate)) web.checkLink(request, candidate.url, id)
+    if (web.isQuicklink(candidate)) {
+      var id = candidate.id.slice("quicklink:".length)
+      var at = web.quicklinks.findIndex((q) => q.id === id), current = web.quicklinks[at]
+      if (!current || current.link !== candidate.url) throw new Error("Quicklink changed. Select it again.")
+      web.checkLink(request, current.link)
+    }
+    if (!web.commandActions(candidate).some((a) => a.id === action)) throw new Error("Unknown action " + action)
     switch (action) {
       case "open":
+      case "open-private":
+      case "copy":
         var values = request.arguments
         var missing = RootSearch.missingArgument(candidate.arguments, values)
         if (missing >= 0) throw new Error("Type a " + candidate.arguments[missing].placeholder.toLowerCase() + " first")
         if (candidate.id === "builtin:create-quicklink") return web.create(values.name, values.link)
-        web.host.openTarget(web.target(candidate.arguments.length ? Web.fill(candidate.url, values) : candidate.url))
-        return { close: true }
+        return web.useLink(action, candidate.arguments.length ? Web.fill(candidate.url, values) : candidate.url)
       case "copy-link":
         web.host.clipboard.copy(candidate.url)
         return { close: true }
-      case "edit-name": return { push: { kind: "quicklink", field: "title", quicklink: id, title: "Rename " + candidate.title, value: candidate.title } }
-      case "edit-link": return { push: { kind: "quicklink", field: "link", quicklink: id, title: "Link for " + candidate.title, value: candidate.url } }
-      case "duplicate": return { push: { kind: "quicklink", field: "title", title: "Duplicate " + candidate.title, link: candidate.url } }
+      case "edit-name": return { push: { kind: "quicklink", field: "title", quicklink: id, title: "Rename " + current.title, value: current.title } }
+      case "edit-link": return { push: { kind: "quicklink", field: "link", quicklink: id, title: "Link for " + current.title, value: current.link } }
+      case "edit-tags": return { push: { kind: "quicklink", field: "tags", quicklink: id, title: "Tags for " + current.title, value: (current.tags || []).join(", ") } }
+      case "duplicate": return { push: { kind: "quicklink", field: "title", title: "Duplicate " + current.title, link: current.link, tags: current.tags } }
       case "delete-entry":
-        var gone = web.quicklinks.find((q) => q.id === id)
-        store.update(function(doc) { doc.quicklinks = doc.quicklinks.filter((q) => q.id !== id) })
-        return web.host.root.deleted(candidate.id, candidate.title, () => web.save(gone))
+        web.update(function(doc) { doc.quicklinks.splice(at, 1) })
+        // File order breaks ties for the three searches below the results.
+        return web.host.root.deleted(candidate.id, current.title, () => web.update(function(doc) {
+          if (doc.quicklinks.some((q) => q.id === id)) throw new Error("Can't restore this quicklink. Its ID is in use.")
+          doc.quicklinks.splice(at, 0, current)
+        }))
     }
     throw new Error("Unknown action " + action)
   }
@@ -82,21 +100,35 @@ Feature {
     return result.link
   }
 
-  function create(name, link) {
-    web.save({ id: Schema.newId(web.quicklinks, Date.now()), title: name.trim(), link: web.target(link) })
+  function useLink(action, text) {
+    var target = web.target(text)
+    if (action === "copy" || action === "copy-link") web.host.clipboard.copy(target)
+    else if (action === "open-private") web.host.browser.open(target, true)
+    else if (action === "open") web.host.openTarget(target)
+    else throw new Error("Unknown action " + action)
+    return { close: true }
+  }
+
+  function create(name, link, tags) {
+    if (tags !== undefined && !Schema.strings(tags)) throw new Error("Quicklink tags must be a list of strings")
+    var quicklink = { id: Schema.newId(web.quicklinks, Date.now()), title: name.trim(), link: web.target(link) }
+    if (tags?.length) quicklink.tags = tags.slice()
+    web.update(function(doc) { doc.quicklinks.push(quicklink) })
     return { toast: { style: "success", title: name.trim() + " created" } }
   }
 
-  // Replaces the one with the same id, or adds it.
-  function save(quicklink) {
-    store.update(function(doc) {
-      var old = doc.quicklinks.find((q) => q.id === quicklink.id)
-      if (old) Object.assign(old, quicklink)
-      else doc.quicklinks.push(quicklink)
-    })
+  // Return to the edited command with its new fields, even if the next
+  // key arrives before the usual batch of catalog changes.
+  function update(change) {
+    store.update(change)
+    web.host.rebuildNow()
   }
 
   function viewSpec(view) {
+    if (view.field === "tags") return {
+      layout: "prompt", placeholder: "Tags, separated by commas…", submitTitle: "Save Tags",
+      empty: { glyph: "\uf02c", title: view.title, message: "Search by #tag. Clear the field to remove all tags." }
+    }
     var naming = view.field === "title"
     return {
       layout: "prompt", placeholder: naming ? "Type a name, then press ↵" : "Type a link, then press ↵",
@@ -107,9 +139,20 @@ Feature {
 
   function submit(view, text) {
     if (view.field === "title" && !text.trim()) throw new Error("Type a name first")
-    if (view.link) return Object.assign({ pop: true }, web.create(text, view.link))
-    if (!web.quicklinks.some((q) => q.id === view.quicklink)) throw new Error("This quicklink is gone")
-    web.save({ id: view.quicklink, [view.field]: view.field === "title" ? text.trim() : web.target(text) })
+    if (view.link) return Object.assign({ pop: true }, web.create(text, view.link, view.tags))
+    web.update(function(doc) {
+      var current = doc.quicklinks.find((q) => q.id === view.quicklink)
+      if (!current) throw new Error("This quicklink is gone")
+      var previous = view.field === "tags" ? (current.tags || []).join(", ") : current[view.field]
+      if (previous !== view.value) throw new Error("Quicklink changed. Select it again.")
+      if (view.field === "tags") {
+        var tags = Web.parseTags(text)
+        if (tags.length) current.tags = tags
+        else delete current.tags
+      } else if (view.field === "title") current.title = text.trim()
+      else if (view.field === "link") current.link = web.target(text)
+      else throw new Error("Unknown quicklink field")
+    })
     return { pop: true, toast: { style: "success", title: "Quicklink saved" } }
   }
 
@@ -120,33 +163,34 @@ Feature {
     return address && address.sure ? { id: "link", title: "Link", rows: [Web.addressCandidate(address.url)] } : null
   }
 
-  readonly property var searches: web.engines.filter((e) => web.isOn(Web.searchCommand(e).id))
+  readonly property var searches: web.engines.filter((e) => web.isOn(Web.searchCommand(e).id)).map(Web.searchFallback)
   // The quicklinks that also take the text there: only the three you use most,
   // since any of them does by its name and Tab.
   readonly property var able: web.quicklinks.filter((q) => Web.takesText(q) && !Web.parseTarget(q.link).error && web.isOn("quicklink:" + q.id))
-  readonly property var takers: {
-    var used = web.host.root.frecency.doc?.items || {}
-    return web.able.map((q, at) => ({ link: q, at: at, used: used["quicklink:" + q.id]?.anchor || 0 }))
-      .sort((a, b) => b.used - a.used || a.at - b.at).slice(0, 3).map((r) => r.link)
-  }
+  readonly property var choices: Web.searchChoices(web.searches, web.able, web.host.root.frecency.doc?.items || {})
   function fallbacks(query) {
     var address = Web.parseAddress(query)
-    return (address && !address.sure ? [Web.addressCandidate(address.url)] : []).concat(Web.fallbacks(web.searches, web.takers))
+    var rows = /^\d{1,5}$/.test(query) && Number(query) <= 65535 ? web.choices.ports : web.choices.text
+    return address && !address.sure ? [Web.addressCandidate(address.url)].concat(rows) : rows
   }
 
   // An address row's id is "link:" and the address itself.
   function rowFor(id) {
     if (/^link:https?:\/\//i.test(id)) return { url: id.slice(5) }
-    var fallback = Web.fallbacks(web.searches, web.able).find((f) => f.id === id)
-    if (!fallback) throw new Error("Unknown command " + id)
-    return fallback
+    // The footer asks on every key. Only look beyond the displayed
+    // searches for a direct request or an item that moved out of the top three.
+    var fallback = web.choices.text.find((f) => f.id === id) || web.choices.ports.find((f) => f.id === id)
+    if (fallback) return fallback
+    var link = web.able.find((q) => "fallback:quicklink:" + q.id === id)
+    if (link) return Web.quicklinkFallback(link)
+    throw new Error("Unknown command " + id)
   }
 
   function actions(id) {
     var row = web.rowFor(id)
-    if (row.id) return [{ id: "open", title: row.title, shortcut: "↵", section: "primary", icon: "search" }]
+    if (row.id) return [{ id: "open", title: row.title, shortcut: "↵", section: "primary", icon: "search" }, Web.COPY_SEARCH, Web.OPEN_PRIVATE]
     return [{ id: "open", title: "Open Link", shortcut: "↵", section: "primary", icon: "open" },
-      { id: "copy-link", title: "Copy Link", shortcut: "Ctrl Shift C", section: "copy", icon: "copy" }, Web.SAVE_QUICKLINK]
+      { id: "copy-link", title: "Copy Link", shortcut: "Ctrl Shift C", section: "copy", icon: "copy" }, Web.SAVE_QUICKLINK, Web.OPEN_PRIVATE]
   }
   function about(id) {
     var row = web.rowFor(id)
@@ -156,16 +200,14 @@ Feature {
   function perform(action, id, request) {
     var row = web.rowFor(id)
     if (id.startsWith("fallback:quicklink:")) web.checkLink(request, row.url)
-    if (action === "save-quicklink") return Web.quicklinkPrompt(row.id ? "" : row.url)
-    var target = row.id ? web.target(Web.fill(row.url, { [Web.placeholders(row.url)[0]]: request.query })) : web.target(row.url)
-    if (id.startsWith("fallback:quicklink:")) web.host.root.recordVisit(id.slice("fallback:".length), "", request.query)
-    else web.host.root.remember(request.query)
-    if (action === "copy-link") {
-      web.host.clipboard.copy(row.url)
-      return { close: true }
+    if (!row.id && action === "save-quicklink") return Web.quicklinkPrompt(row.url)
+    if (row.id && !request.query) throw new Error("Type a query first")
+    var outcome = web.useLink(action, row.id ? Web.fill(row.url, { [Web.placeholders(row.url)[0]]: request.query }) : row.url)
+    if (action === "open") {
+      if (id.startsWith("fallback:quicklink:")) web.host.root.recordVisit(id.slice("fallback:".length), "", request.query)
+      else web.host.root.remember(request.query)
     }
-    web.host.browser.open(target)
-    return { close: true }
+    return outcome
   }
 
   Store { id: store; host: web.host; document: "quicklinks" }

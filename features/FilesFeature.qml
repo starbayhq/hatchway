@@ -14,8 +14,14 @@ Feature {
   readonly property string home: files.host.paths.home
   readonly property bool timedOut: service.expired(service.searchStatus)
   readonly property string searchError: files.timedOut ? "File Search Timed Out"
+    : service.searchStatus === service.missingAddress ? "Can’t Find Local File"
+    : service.searchStatus === service.unreadableFolder ? "Couldn’t Read Folder"
+    : service.searchStatus === service.failedLookup ? "Couldn’t Search Files"
     : service.searchStatus === 3 ? "File Search Needs fd" : service.searchStatus ? "Couldn’t List Files" : ""
   readonly property string searchHint: files.timedOut ? "Reopen Search Files to try again, or type a folder path."
+    : service.searchStatus === service.missingAddress ? "Paste the address of one local file or folder, or type a path starting with ~/ or /."
+    : service.searchStatus === service.unreadableFolder ? "Check the folder path and that you have permission to open it."
+    : service.searchStatus === service.failedLookup ? "Reopen Search Files to try again, or type a folder path."
     : !service.folders.length ? "Add a folder in Settings, or type a path starting with ~/ or /."
     : service.searchStatus === 3 ? "Omarchy comes with it. Install it again with: sudo pacman -S fd"
     : service.searchStatus ? "Check your search folders in Settings, then reopen Search Files." : ""
@@ -29,12 +35,14 @@ Feature {
     keywords: ["open file", "folder", "find", "document", "finder"]
   })]
   view: ({
-    layout: "split", placeholder: "Search files, or type a path…", loading: !service.listed, searchError: files.searchError,
+    layout: "split", scrollPreview: true, restoreById: true, placeholder: "Search files, or type a path…", searchError: files.searchError,
+    enclosingFolder: (query) => Files.enclosingFolder(query, files.home),
     empty: {
-      glyph: "\uf15b", title: files.searchError || "No Recent Files",   // nf-fa-file
+      glyph: "\uf15b", title: "No Recent Files",   // nf-fa-file
       message: files.searchHint || "Type a name to search your folders.",
-      noMatchTitle: files.searchError || "No Matching Files",
-      noMatchMessage: files.searchHint || "Hidden and ignored files are left out. Settings can change that."
+      noMatchTitle: files.emptyFolder?.title || "No Matching Files",
+      noMatchMessage: files.emptyFolder?.message || files.searchHint
+        || (service.hidden ? "Check the folders and exclusions in File Search settings." : "Hidden and ignored files are left out. Settings can change that.")
     }
   })
 
@@ -47,6 +55,14 @@ Feature {
   // The files on screen, by row id. Changed in place: the detail pane's binding
   // reads them, and must not run again for it.
   readonly property var shown: ({ files: {} })
+  property var emptyFolder: null
+
+  function folderHint(path) {
+    var hint = path.name ? "Try a shorter name." : service.hidden ? "" : "Type a dot to see hidden names."
+    var leave = path.folder === "/" ? "Try another path." : "Shift+Tab goes up one folder."
+    return { title: path.name ? "No Matching Files" : service.hidden ? "Empty Folder" : "No Visible Items",
+      message: hint ? hint + " " + leave : leave }
+  }
 
   function entering() { service.refresh() }
   // Files that no longer count are forgotten. Commands aren't: once used, they show before you type.
@@ -63,7 +79,7 @@ Feature {
     var items = files.host.root.frecency.doc?.items || {}
     var own = Object.keys(items).filter((id) => id.startsWith(Files.PREFIX))
       .sort((a, b) => items[b].openedAt - items[a].openedAt).map((id) => id.slice(Files.PREFIX.length))
-    return [...new Set(own.concat(Files.recentPaths(recentFile.text())))].filter((path) => !path.includes("\n")).slice(0, 60)
+    return [...new Set(own.filter(Files.validPath).concat(Files.recentPaths(recentFile.text())))].slice(0, 60)
   }
 
   function cancelSearch() { service.cancel() }
@@ -71,11 +87,20 @@ Feature {
     var query = request.query.trim(), path = Files.pathQuery(query, files.home)
     function answer(title, list) {
       files.shown.files = {}
+      files.emptyFolder = path && !list.length ? files.folderHint(path) : null
+      if (!list.length) files.clearPreview()
       list.forEach((f) => { files.shown.files[Files.PREFIX + f.path] = f })
       callback(list.length ? [{ id: "files", title: title, rows: list.map((f) => Files.candidate(f, files.home)) }] : [])
     }
     if (!query) service.find("paths", files.recent().join("\n"), files.home, (found) => answer("Recent Files", found))
-    else if (path) service.find("folder", Files.folderLines(path), path.folder, (found) => answer(Files.shortPath(path.folder, files.home), Files.inFolder(found, path.name).slice(0, 500)))
+    else if (/^file:\/\//i.test(query)) {
+      // Copy File puts a single local address on the clipboard. If that
+      // file is gone, never substitute another one with a similar name.
+      const target = Files.localPath(query)
+      if (!target) { service.searchStatus = service.missingAddress; answer("", []); return }
+      service.find("address", target, files.home, (found) => answer("", found))
+    }
+    else if (path) service.find("folder", Files.folderLines(path, service.hidden), path.folder, (found) => answer(Files.shortPath(path.folder, files.home), Files.inFolder(found, path.name, service.hidden)))
     else service.find("search", Files.searchLines(query), files.home, (found) => answer("", Files.rank(found, query, files.score).slice(0, 100)))
   }
 
@@ -85,16 +110,24 @@ Feature {
     return file
   }
 
-  // The last preview stays up while the next one loads, but not for long. `of`
-  // is the file as it was.
+  // The information belongs to the current selection, even while the
+  // renderer is working. Only a slow preview needs a loading message.
   readonly property var preview: ({ of: "", detail: null })
+  function clearPreview() {
+    slow.stop()
+    slow.show = null
+    files.preview.of = ""
+    files.preview.detail = null
+    service.clearPreview()
+  }
   function detail(id) {
-    var file = files.fileFor(id), of = JSON.stringify(file)
+    var file = files.fileFor(id), of = JSON.stringify(file) + (file.folder && service.hidden ? "+hidden" : "")
     if (files.preview.of !== of) {
       files.preview.of = of
+      files.preview.detail = files.detailOf(file, null)
       Qt.callLater(files.loadPreview, of, file)
     }
-    return files.preview.detail || files.detailOf(file, null)
+    return files.preview.detail
   }
   function detailOf(file, preview) { return Files.detail(file, preview, files.home, (ms) => RootSearch.relativeTime(ms, Date.now())) }
   function loadPreview(of, file) {
@@ -102,10 +135,11 @@ Feature {
     function show(preview) {
       if (files.preview.of !== of) return
       slow.stop()
+      slow.show = null
       files.preview.detail = files.detailOf(file, preview)
       files.host.detailChanged("files")
     }
-    slow.show = () => show(null)
+    slow.show = () => show({ notice: "Loading preview…" })
     slow.restart()
     service.preview(file.path, show)
   }
@@ -142,29 +176,27 @@ Feature {
         files.host.clipboard.copy(Files.fileUri(file.path) + "\r\n", "text/uri-list")
         return { close: true }
       case "trash":
-        if (trasher.running) throw new Error("Still moving the last one to the Trash")
-        trasher.file = file
-        trasher.running = true
+        if (request.targetKey !== undefined && request.targetKey !== file.revision) throw new Error("Selection changed. Check the file again.")
+        service.trash(file, (success, changed) => {
+          if (changed) files.host.toast("failure", "File changed or removed. Check the selection.")
+          else if (!success) { files.host.toast("failure", "Could not move " + file.name + " to the Trash"); return }
+          else files.host.toast("success", file.name + " moved to the Trash")
+          service.refresh()
+          files.host.rowsChanged("files")
+        })
         return {}
     }
     throw new Error("Unknown action " + action)
   }
 
-  Process {
-    id: trasher
-    property var file: null
-    command: ["gio", "trash", "--", trasher.file ? trasher.file.path : ""]
-    onExited: function(exitCode) {
-      if (exitCode !== 0) { files.host.toast("failure", "Could not move " + trasher.file.name + " to the Trash"); return }
-      files.host.toast("success", trasher.file.name + " moved to the Trash")
-      service.refresh()
-      files.host.rowsChanged("files")
-    }
-  }
-
   FileSearch {
     id: service
-    open: files.host.launcherOpen
+    open: files.host.activeView === "files"
+    onOpenChanged: if (!open) {
+      files.shown.files = {}
+      files.emptyFolder = null
+      files.clearPreview()
+    }
     home: files.home
     directory: files.host.paths.runtime
     scopes: files.host.config.fileSearchScopes

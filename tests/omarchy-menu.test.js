@@ -33,6 +33,27 @@ test("removing an override restores the original menu and its order", () => {
   assert.deepEqual(restored.order, defaults.map((item) => item.id))
 })
 
+test("menu translations change only shipped text and leave custom commands and search terms alone", () => {
+  const defaults = M.parse(sample).items.map(Object.freeze)
+  const mine = M.parse(JSON.stringify({
+    "system.lock": { action: "custom", searchTerms: ["privacy", 5, "step away"] },
+    "system.suspend": { label: "Nap" }, "system.extra": { label: "Break", action: "custom" }
+  })).items
+  const tree = M.buildTree(defaults, mine, {
+    system: { label: "Rechner", title: "Mein Rechner" },
+    "system.lock": { label: "Sperren", action: "different", when: "false", description: "Schützen" },
+    "system.suspend": { label: "Bereitschaft" }, "system.extra": { label: "Pause" }, style: { label: [1] }
+  })
+  const rows = M.candidates(tree)
+  const lock = rows.find(c => c.menuId === "system.lock")
+  assert.deepEqual([lock.title, lock.subtitle, lock.action, lock.keywords], ["Sperren", "Rechner", "custom", ["privacy", "step away", "Schützen"]])
+  assert.equal(tree.items.system.title, "Mein Rechner")
+  assert.equal(tree.items["system.lock"].when, "")
+  assert.equal(tree.items["system.suspend"].englishLabel, undefined)
+  assert.deepEqual(["system.suspend", "system.extra", "style"].map(id => tree.items[id].label), ["Nap", "Break", "Style"])
+  assert.equal(M.buildTree(defaults, mine).items["system.lock"].label, "Lock")
+})
+
 test("your items change fields of Omarchy's and add new ones", () => {
   const tree = treeOf(sample, `{"system.lock":{"label":"Lock Screen"},"personal":{"label":"Personal"},"personal.notes":{"label":"Notes","action":"obsidian"}}`)
   assert.deepEqual([tree.items["system.lock"].label, tree.items["system.lock"].action], ["Lock Screen", "omarchy-system-lock"])

@@ -84,12 +84,16 @@ check "returning from Settings also clears the hidden filter" .selected.rowKind 
 echo "editing a calculation from Commands"
 key Return
 check_output "Enter copies the answer" 4 get_clipboard
+# A clipboard update can beat the focus change. Don't mistake the old
+# keyboard grant for a new one when opening Commands immediately.
+check "copying gives the keyboard back" '.opened or .hasKeyboard' false
 printf unchanged | set_clipboard
 request '{"op":"toggleOnly","filter":"commands"}' >/dev/null
-wait_for .hasKeyboard true
+wait_for '.opened and .hasKeyboard and .contentRevealed and (.searchPending | not)' true || die "Commands did not open"
 type_text "calculator history"
 key Return
 check "Commands opens the saved calculation" '[.view, .selected.title] | join("|")' "calculator-history|4"
+check_background "the search stayed in the launcher" ""
 type_text "4"
 key ctrl+k
 type_text "edit calculation"
@@ -116,5 +120,45 @@ jq '.history |= unique_by(.id)' "$db/calculator.json" >"$db/new" && mv "$db/new"
 clear_history
 check "the clear succeeds after repair" .toast.title "History cleared"
 check_output "the cleared query is forgotten" false jq '.searchHistory | contains(["2+2"])' "$db/frecency.json"
+
+echo "aliases follow the same case rules in the editor and search"
+key shift+Escape
+type_text firefox
+alias_prompt() {
+  key ctrl+k
+  type_text alias
+  key Return
+  check "editing the alias" .view alias
+}
+alias_prompt
+type_text ff
+firefox_alias() { call rootSearch.search '{"query":"firefox"}' | jq -r '.data[0].rows[0].alias'; }
+echo '{"commands":{"app:firefox":{"alias":"fx"},"app:org.example.Files":{"alias":"FM"}}}' >"$db/settings.json"
+check_output "the saved alias changed during typing" fx firefox_alias
+key Return
+check "a stale edit leaves the draft open" '[.view,.query,.toast.style] | join("|")' 'alias|ff|failure'
+check_output "the newer alias survives" fx firefox_alias
+key Escape
+key ctrl+u
+type_text firefox
+alias_prompt
+key ctrl+a
+type_text fm
+key Return
+check "case differences cannot steal an existing alias" '[.view, .toast.title] | join("|")' 'alias|Alias “fm” is already used by Files'
+key Escape
+key ctrl+u
+type_text fm
+check "the original app still owns Enter" .selected.itemId app:org.example.Files
+key ctrl+u
+type_text firefox
+key ctrl+k
+type_text "remove alias"
+check "the panel refers to the old alias" .panel.actions[0] "Remove Alias"
+jq '.commands["app:firefox"].alias = "fox"' "$db/settings.json" >"$db/new" && mv "$db/new" "$db/settings.json"
+check_output "the alias changed under the panel" fox firefox_alias
+key Return
+check "an old panel cannot remove the new alias" .toast.title "Alias changed. Select it again."
+check_output "the changed alias is still searchable" fox firefox_alias
 
 exit $headless_fail

@@ -5,7 +5,10 @@
 window() { jq -cn --arg address "$1" --argjson used "$2" --arg class "$3" --arg title "$4" --arg workspace "$5" \
   '{address: $address, focusHistoryID: $used, class: $class, title: $title, workspace: {name: $workspace}, mapped: true, size: [800, 600], pid: 1}'; }
 windows() { jq -cs . | stub_output hyprctl clients; }
-before_launch() { { window 0xa1 0 foot "~/code" 1; window 0xb2 2 firefox "Hatchway - Mozilla Firefox" 2; window 0xb3 1 firefox "Weather - Mozilla Firefox" 3; } | windows; }
+before_launch() {
+  { window 0xa1 0 foot "~/code" 1; window 0xb2 2 firefox "Hatchway - Mozilla Firefox" 2; window 0xb3 1 firefox "Weather - Mozilla Firefox" 3; } | windows
+  jq '. + [{id:"org.work.Notes", name:"Notes", icon:"notes"}]' "$headless_here/apps.json" >"$HEADLESS_DIR/apps.json"
+}
 start_session 1280x800 1
 echo '{"address": "0xb3", "floating": true}' | stub_output hyprctl activewindow
 echo '{"id": 4}' | stub_output hyprctl activeworkspace
@@ -35,6 +38,25 @@ settle
 key Return
 check "an app without a window starts" '[.launches[].id] | last' "$(jq -r '.[] | select(.name | test("calen"; "i")) | .id' "$HEADLESS_DIR/apps.json")"
 
+echo "two apps with the same name"
+open_launcher
+type_text notes
+check "both apps appear" '[.rows[] | select(.title=="Notes")] | length' 2
+desktop_label() { window_get selectedRow | jq -r '.selectedRow | .subtitle == ((.itemId | ltrimstr("app:")) + ".desktop")'; }
+check_output "the first shows its desktop ID" true desktop_label
+first=$(state .selected.itemId)
+key Down
+check "Down reaches the other entry" ".selected.title == \"Notes\" and .selected.itemId != \"$first\"" true
+check_output "the second shows its own ID" true desktop_label
+chosen=$(state '.selected.itemId | ltrimstr("app:")')
+key ctrl+shift+c
+check_output "Copy Desktop ID copies that entry" "$chosen.desktop" get_clipboard
+open_launcher
+key ctrl+v
+check "pasting the ID finds that same app" .selected.itemId "app:$chosen"
+key Return
+check "Enter launches the chosen app" '.launches[-1].id' "$chosen"
+
 echo "the switcher"
 forget_calls
 open_view builtin:switch-windows
@@ -61,10 +83,15 @@ settle
 shot windows
 key Down
 forget_calls
-{ window 0xa1 0 foot "~/code" 1; window 0xb3 1 firefox "Weather - Mozilla Firefox" 3; } | windows
 key ctrl+d
 check_output "Ctrl+D asks the window to close" 'hl.dsp.window.close({ window = "address:0xb2" })' dispatched
 check "and the launcher stays" .opened true
+{ window 0xa1 0 foot "~/code" 1; window 0xb3 1 firefox "Weather - Mozilla Firefox" 3; } | windows
+forget_calls
+key ctrl+d
+check "a stale selection is reported" .toast.title "That window is no longer open"
+check "the missing window drops out" "$titles" "Weather - Mozilla Firefox|~/code"
+check_output "a second close never reaches the old address" "" dispatched
 close_launcher
 { window 0xa1 0 foot "~/code" 1; window 0xa2 1 foot "~/notes" 1; window 0xb3 2 firefox "Weather - Mozilla Firefox" special:minimized; } | windows
 open_view builtin:switch-windows
@@ -110,6 +137,38 @@ check_output "a rejected move tries the classic dispatcher" movetoworkspacesilen
 sleep 0.15
 check_output "a failed move stops before focus" "" dispatched 3
 sed -i '/movetoworkspacesilent/d' "$HEADLESS_DIR/fakebin/hyprctl"
+
+echo "restoring a minimized window"
+minimized() {
+  window 0xb3 1 firefox Weather special:minimized | jq --arg from "$1" '.tags=["omarchy-minimized-from-" + $from]' | windows
+}
+minimized 7
+open_launcher
+key ctrl+u shift+Escape
+type_text "restore window"
+check "find the switcher from the main search" .selected.itemId builtin:switch-windows
+key Return
+check "its previous workspace is visible" .selected.typeLabel "Minimized from 7"
+type_text "firefox 7"
+check "the app and original workspace both match" .selected.title Weather
+forget_calls
+key ctrl+shift+r
+check_output "restore to its original workspace" 'hl.dsp.window.move({ workspace = "7", window = "address:0xb3" })' dispatched
+check_output "focus the restored window" 'hl.dsp.focus({ window = "address:0xb3" })' dispatched 2
+open_view builtin:switch-windows
+forget_calls
+key Return
+check_output "Enter still restores here" 'hl.dsp.window.move({ workspace = "4", window = "address:0xb3" })' dispatched
+check_output "focus after the move" 'hl.dsp.focus({ window = "address:0xb3" })' dispatched 2
+open_view builtin:switch-windows
+key ctrl+k
+type_text "restore 7"
+check "the panel names the destination" '.panel.actions[0]' "Restore to Workspace 7"
+minimized 5
+forget_calls
+key Return
+check "a changed destination is reported" .hud "Original workspace changed. Check the window again."
+check_output "the window stayed in place" "" dispatched
 
 echo "windows without an application class"
 { window 0xe1 1 "" "Maximized" 1 | jq '.fullscreen=1'; window 0xe2 2 "" "Full" 1 | jq '.fullscreen=2'; } | windows

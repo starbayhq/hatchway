@@ -13,7 +13,8 @@ On a copied item, file, calculation, web search or **Add to Logbook**, press `Ct
 Most settings are also in `~/.config/hatchway/config.json`, which holds only what you changed. You can edit it
 yourself; Hatchway picks it up when you save. If it has a mistake in it, like a value that can’t be, Hatchway goes by
 what it said before and won’t write to it. If the mistake is there when it starts, no copies are recorded or deleted
-until you fix it.
+until you fix it. If you edit the same number or address elsewhere, or remove a list entry while its editor is
+open, Hatchway keeps your draft on screen. Copy it before you press `Esc` to review the newer value.
 
 | Key | Default | Does |
 |---|---|---|
@@ -55,9 +56,17 @@ Use `hatchway call <method> [json]` for a backend method. `hatchway help` lists 
 
 - **Your data stays on your computer.** Searches, copies and calculations are in files only you can read. Hatchway
   has no account, no telemetry and no AI features.
+- **Search Files** keeps its list of names and generated thumbnails in a private runtime directory and removes them
+  when you leave the view. Folder previews follow **Hidden Files**. A dot typed after a slash can still find a hidden file.
+- **Switch Windows** drops its list of window titles when you leave the view. A title you choose to copy
+  goes to the clipboard and can appear in Clipboard History.
 - **Exchange rates.** When you open the launcher and its exchange rates are over 12 hours old, it downloads
   new ones from `api.frankfurter.dev`. The request is always the same and holds nothing you typed. Turn Exchange Rates
   off in Settings to stop these requests.
+- **Open in Private Window** passes Omarchy’s `--private` flag to the default browser launcher. Hatchway
+  records no search or visit for this action. Your browser handles private browsing. The site still receives
+  the request, and a link you already copied stays in Clipboard History. Both ordinary and private web links
+  go through an owner-only page that Hatchway deletes after a minute or when the launch fails.
 - **Logbook Address** can suggest a server from Quick Log’s shortcut or Flight Kit’s private address file when
   you open the empty setting. Only `↵` saves it. **Check Logbook Connection** requests the server’s public
   `/manifest.webmanifest` once, without sending a draft or sign-in details. **Open Logbook** opens the saved

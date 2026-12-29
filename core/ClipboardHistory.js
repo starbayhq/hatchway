@@ -64,12 +64,12 @@ function colorHex(text) {
 }
 
 // Its categories, the one it is shown as last.
-function categorize(copy) {
+function categorize(copy, web) {
   if (copy.type === "image") return ["image"]
   const files = filePaths(copy.text), text = copy.text.trim()
   if (files.length) return files.length === 1 && isImagePath(files[0]) ? ["file", "image"] : ["file"]
   if (/^mailto:\S+$/i.test(text)) return ["link", "email"]
-  if (/^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(text)) return ["link"]
+  if (/^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(text) || (!copy.path && web?.parseAddress(text)?.sure)) return ["link"]
   return colorHex(text) ? ["color"] : ["text"]
 }
 
@@ -82,7 +82,7 @@ function isPinned(entry) { return typeof entry.pinned === "number" }
 // Adds a copy, or bumps the entry with the same hash (count, time, source).
 // `ours`: we wrote it from the history ourselves, which moves the entry up
 // without counting a copy or changing its source. Entries stay newest first.
-function add(entries, copy, nowMs, ours) {
+function add(entries, copy, nowMs, ours, web) {
   // The start of a long list of files can end halfway one.
   if (copy.path && copy.mime === "text/uri-list") copy.text = copy.text.replace(/[^\n]*$/, "")
   const old = entries.find((e) => e.hash === copy.hash && !e.deletedAt)
@@ -90,7 +90,7 @@ function add(entries, copy, nowMs, ours) {
     id: copy.hash, hash: copy.hash, source: copy.source, copyCount: 1, createdAt: nowMs, pinned: null
   }, {
     updatedAt: nowMs, type: copy.type, bytes: copy.bytes, path: copy.path,
-    mime: copy.mime, text: copy.text, categories: categorize(copy)
+    mime: copy.mime, text: copy.text, categories: categorize(copy, web)
   })
   if (old && !ours) {
     entry.copyCount++
@@ -139,6 +139,7 @@ function orphanedPaths(before, after) {
 }
 
 function title(entry) {
+  if (entry.name) return entry.name
   if (entry.type === "image") return "Image"
   // The copy was classified on arrival. A list title only needs a count,
   // so don't decode every file name again for every key the user types.
@@ -154,13 +155,21 @@ function title(entry) {
 
 // `needle` is a RegExp, or null for no search. Lowering the case of every text
 // would take several times as long.
-function matches(entry, needle, filter, tail) {
+function matches(entry, needle, filter, tail, paths, index) {
   if (filter === "pinned" ? !isPinned(entry) : filter !== "all" && !entry.categories.includes(filter)) return false
-  if (!needle) return true
+  if (!needle || (entry.name && needle.test(entry.name))) return true
   // Even a full-length slice makes a copy in QML.
   let text = entry.type === "image" ? "image" : entry.text
   if (text.length > SEARCH_LIMIT) text = text.slice(0, SEARCH_LIMIT)
   if (needle.test(text)) return true
+  // Keep URI searches working, but also find the file names the preview shows.
+  if (entry.categories.includes("file") && text.includes("%")) {
+    if (paths[index] === undefined) {
+      // Decode a whole list at once unless a malformed escape needs per-file handling.
+      try { paths[index] = decodeURIComponent(text) } catch (e) { paths[index] = filePaths(text).join("\n") }
+    }
+    if (needle.test(paths[index])) return true
+  }
   const name = entry.source?.name
   // A phrase can span the space before the app name. Only the end of
   // the copy can be part of that match.
@@ -170,21 +179,24 @@ function matches(entry, needle, filter, tail) {
 // Pinned (in pin order), then Today, Yesterday and Earlier by last copy.
 // `ago` words a time, like "5 min ago".
 function sections(entries, query, filter, nowMs, ago, cache) {
-  const words = query.trim(), today = new Date(nowMs).setHours(0, 0, 0, 0)
+  const words = query.trim(), day = new Date(nowMs)
+  // Midnight itself can be skipped, so compute each date's start independently.
+  const today = day.setHours(0, 0, 0, 0), yesterday = day.setHours(-24, 0, 0, 0)
   const tail = words.includes(" ") ? words.length - 1 : 0
   const needle = words ? new RegExp(words.replace(/[\\.\[\]{}()*+?^$|]/g, "\\$&"), "i") : null
   // A longer literal search can only narrow the previous result. Group
   // afresh every time so the day and the relative times can still change.
   if (cache?.entries !== entries) cache = null
+  const paths = cache?.paths || []
   const last = cache?.last
   const prior = last && last.filter === filter && words.startsWith(last.words) ? last.found : null
   const found = cache && words ? [] : null
   const groups = { Pinned: [], Today: [], Yesterday: [], Earlier: [] }
   for (let i = 0, n = prior ? prior.length : entries.length; i < n; i++) {
     const index = prior ? prior[i] : i, e = entries[index]
-    if (e.deletedAt || !matches(e, needle, filter, tail)) continue
+    if (e.deletedAt || !matches(e, needle, filter, tail, paths, index)) continue
     if (found) found.push(index)
-    groups[isPinned(e) ? "Pinned" : e.updatedAt >= today ? "Today" : e.updatedAt >= today - DAY ? "Yesterday" : "Earlier"].push(index)
+    groups[isPinned(e) ? "Pinned" : e.updatedAt >= today ? "Today" : e.updatedAt >= yesterday ? "Yesterday" : "Earlier"].push(index)
   }
   if (cache) cache.last = found ? { words, filter, found } : null
   groups.Pinned.sort((a, b) => entries[a].pinned - entries[b].pinned)
@@ -235,29 +247,37 @@ function detail(entry) {
   }
 }
 
-// The web address an entry is, or "". Other kinds (mailto:, ftp:, an app's own)
-// would put what was copied on a command line, and a long entry holds only the
-// start of its text here.
-function linkOf(entry) {
-  const text = entry.path ? "" : entry.text.trim()
-  return /^https?:\/\/\S+$/i.test(text) ? text : ""
+// Use the same address for Open and Save. A name like readme.md is
+// ambiguous, and a file-backed copy could end halfway through the URL.
+function linkOf(entry, web) {
+  const address = web && canShare(entry) && web.parseAddress(entry.text)
+  return address?.sure ? address.url : ""
 }
 
 // Keys follow the rest of Hatchway: Ctrl+Shift+P pins, Ctrl+D / Ctrl+Shift+D
 // delete, as in Calculator History.
-function actionsFor(entry, appName, draftId, origin, web) {
-  const pinned = isPinned(entry), isFile = entry.categories.includes("file")
+function actionsFor(entry, appName, draftId, origin, web, entries) {
+  const pinned = isPinned(entry), isFile = entry.categories.includes("file"), link = linkOf(entry, web)
   const list = [
     { id: "paste", title: "Paste to " + (appName || "Active App"), shortcut: "↵", section: "primary", icon: "paste" },
     { id: "copy", title: "Copy to Clipboard", shortcut: "Ctrl ↵", section: "primary", icon: "copy" }
   ]
-  if (isFile || linkOf(entry)) list.push({ id: "open-link", title: isFile ? "Open File" : "Open in Browser", shortcut: "Ctrl O", section: "primary", icon: "open" })
+  if (isFile || link) list.push({ id: "open-link", title: isFile ? "Open File" : "Open in Browser", shortcut: "Ctrl O", section: "primary", icon: "open" })
+  if (link) list.push(web.OPEN_PRIVATE)
   if (isFile) list.push({ id: "copy-path", title: entry.path || entry.text.trim().includes("\n") ? "Copy File Paths" : "Copy File Path", shortcut: "Ctrl Shift C", section: "primary", icon: "copy" })
   if (!isFile && !entry.path) list.push({ id: "save-snippet", title: "Save as Snippet", shortcut: "Ctrl S", section: "save", icon: "snippet" })
-  if (web && canShare(entry) && web.parseAddress(entry.text)?.sure) list.push(web.SAVE_QUICKLINK)
+  if (link) list.push(web.SAVE_QUICKLINK)
   if (draftId && canShare(entry)) list.push({ id: draftId, title: "Add to Logbook", subtitle: origin, section: "save", icon: "edit" })
+  list.push(
+    { id: "rename", title: "Rename Entry", shortcut: "Ctrl R", section: "edit", icon: "edit" },
+    { id: pinned ? "unpin" : "pin", title: pinned ? "Unpin Entry" : "Pin Entry", shortcut: "Ctrl Shift P", section: "pin", icon: pinned ? "unpin" : "pin" }
+  )
+  if (pinned && entries) {
+    const { before, after } = neighbors(entries, entry.id)
+    if (before) list.push({ id: "pin-earlier:" + before.id, title: "Move Pin Earlier", shortcut: "Ctrl Alt ↑", section: "pin", icon: "up" })
+    if (after) list.push({ id: "pin-later:" + after.id, title: "Move Pin Later", shortcut: "Ctrl Alt ↓", section: "pin", icon: "down" })
+  }
   return list.concat([
-    { id: pinned ? "unpin" : "pin", title: pinned ? "Unpin Entry" : "Pin Entry", shortcut: "Ctrl Shift P", section: "pin", icon: pinned ? "unpin" : "pin" },
     { id: "delete-entry", title: "Delete Entry", shortcut: "Ctrl D", section: "delete", icon: "remove", destructive: true },
     { id: "delete-all-entries", title: "Delete All Entries", shortcut: "Ctrl Shift D", section: "delete", icon: "removeAll", destructive: true }
   ])
@@ -266,9 +286,39 @@ function actionsFor(entry, appName, draftId, origin, web) {
 // File-backed entries have only a preview here. Never send a partial copy.
 function canShare(entry) { return entry.type === "text" && !entry.path && !entry.categories.includes("file") }
 
+function rename(entries, id, name) {
+  return entries.map((e) => {
+    if (e.id !== id) return e
+    const next = Object.assign({}, e)
+    if (name) next.name = name
+    else delete next.name
+    return next
+  })
+}
+
 function setPinned(entries, id, pin) {
   const last = Math.max(-1, ...entries.filter(isPinned).map((e) => e.pinned))
   return entries.map((e) => (e.id === id ? Object.assign({}, e, { pinned: pin ? last + 1 : null }) : e))
+}
+
+// A deleted pin still owns its place until Undo expires.
+function neighbors(entries, id) {
+  const order = entries.filter(isPinned).sort((a, b) => a.pinned - b.pinned)
+  const pins = order.filter(e => !e.deletedAt)
+  const i = pins.findIndex(e => e.id === id)
+  return i < 0 ? {} : { order, before: pins[i - 1], entry: pins[i], after: pins[i + 1] }
+}
+
+function movePin(entries, id, action) {
+  const { order, before, entry, after } = neighbors(entries, id)
+  const other = action.startsWith("pin-earlier:") ? before : after
+  if (!other || action.slice(action.indexOf(":") + 1) !== other.id) throw new Error("Pinned entries have changed")
+  // Assign distinct positions even if two pins had the same number.
+  const positions = Object.create(null)
+  order.forEach((e, i) => { positions[e.id] = i })
+  positions[entry.id] = order.indexOf(other)
+  positions[other.id] = order.indexOf(entry)
+  return entries.map(e => !isPinned(e) || e.pinned === positions[e.id] ? e : Object.assign({}, e, { pinned: positions[e.id] }))
 }
 
 // Clipboard changes from these apps are not recorded; matched against
@@ -278,5 +328,5 @@ function isDisabledSource(source, disabled) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { MAX_ENTRIES, FILTERS, filePaths, colorHex, categorize, add, setDeleted, nextDeletion, prune, orphanedPaths, sections, detail, actionsFor, canShare, setPinned, isDisabledSource }
+  module.exports = { MAX_ENTRIES, FILTERS, filePaths, colorHex, categorize, add, setDeleted, nextDeletion, prune, orphanedPaths, sections, detail, actionsFor, canShare, rename, setPinned, movePin, isDisabledSource }
 }

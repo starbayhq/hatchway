@@ -22,6 +22,11 @@ objects once. Opening early cancels the rest of that work.
 
 The card waits for the monitor’s size and scale so the first frame is sharp. Hyprland’s shortcuts stay available
 until the card is visible and has the keyboard. If either takes more than half a second, Hatchway closes.
+The same deadline applies if another overlay takes the keyboard. Losing it drops pending keystrokes at once.
+
+Switch Windows reuses its search index until the list changes. Hyprland can reuse a window address, even for
+another window of the same process. Before acting, Hatchway checks a fresh list against the selected window’s
+identity. It listens for closes through focus retries and while sending a group of close requests.
 
 ## Finding things
 
@@ -35,11 +40,15 @@ Omarchy’s menu alone has almost 500 items, so most of the work is leaving thin
 
 - At most 20 results show. From three letters on there are usually three.
 - Keywords and subtitles match by whole words, and letters scattered over several words match nothing.
+- A paste too long to fit in a name, even allowing for typos, can still match by separate words. Repeated
+  words need checking only once. A menu path can narrow a match only when a word also matches the item.
 - Guesses, such as typos and loose letters, show only when nothing matches clearly.
 - A guess at an Omarchy command that acts at once is never under `↵`. It comes last, as “Did you mean…”. `mouse` must
   not install Muse.
 
 The matcher prepares search text as it needs it. It waits for a second word before searching menu paths.
+Omarchy’s local menu catalog supplies translated names. The matcher scores each name separately, so
+an English title still beats a partial match and initials can’t span two languages.
 Starting in Applications skips the menu and other commands.
 Switching to All fills in the missing entries, and replacing the list discards its old index. The
 [performance tests](performance.md) check both paths over repeated openings.
@@ -49,11 +58,14 @@ clicking or leaving the view cancels the pending action.
 
 ## Files without an index
 
-Search Files lists every name with `fd` when you open it and searches that list with `rg`. Closing Hatchway removes the
-temporary list after any scan in progress finishes. Even for a large home folder a scan takes a fraction of a second.
-So there is no index to build, watch or repair, and all that stays on disk is which
-files you opened there, for the recent ones and the order of results. Each is forgotten once it no longer counts, about
-two months after you last opened it, or three if you opened it often. What it can’t do is search inside files.
+Search Files lists names with `fd` when you open it and searches that list with `rg`. An explicit path goes directly
+to its folder. A pasted local file address has to identify one existing item. If a search fails partway through,
+Hatchway discards the partial results so a waiting `↵` can’t open the wrong file.
+
+Leaving the view stops the scan and clears the temporary list and preview. There is no index to build, watch or
+repair. Hatchway remembers which files you opened there for recent files and the order of results. Each is forgotten
+once it no longer counts, about two months after you last opened it, or three if you opened it often.
+Search looks at names and paths only.
 
 ## What it stores
 

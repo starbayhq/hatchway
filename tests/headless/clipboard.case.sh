@@ -24,6 +24,10 @@ check "a failed pin is reported" .toast.title "Could not save clipboard.json"
 chmod u+w "${store%/*}"
 key ctrl+shift+p
 check "the pin can be retried" .toast.title Pinned
+key ctrl+k
+type_text "delete  e"
+check "a direct match keeps Delete All out of the results" '.panel.actions | join("|")' "Delete Entry"
+key Escape
 copy old
 copy another
 key ctrl+shift+d
@@ -80,7 +84,7 @@ wl-copy --type text/uri-list <"$HEADLESS_DIR/uris" >/dev/null 2>&1
 check_output "a file list is recorded" text/uri-list jq -r '.entries[0].mime' "$store"
 copy later
 open_view builtin:clipboard-history
-type_text "a%20b"
+type_text "a b.txt"
 check "the list has both files" .selected.title "2 Files"
 key ctrl+Return
 same_files() { wl-paste --type text/uri-list --no-newline 2>/dev/null | cmp -s - "$HEADLESS_DIR/uris"; }
@@ -148,5 +152,69 @@ source_count() { jq -r '.entries[0] | [.source.appId, .copyCount] | join("|")' "
 check_output "the history write keeps the original source and count" 'org.example.Files|1' source_count
 printf 'private test' | set_clipboard
 check_output "a fresh copy immediately updates the source and count" 'org.example.TextEditor|2' source_count
+
+echo "naming a copy while the list changes"
+copy "return address"
+open_view builtin:clipboard-history
+key ctrl+r
+check "a new name starts blank" '[.view, .query] | join("|")' 'clipboard-name|'
+type_text "  Shipping  "
+copy "delivery date"
+chmod a-w "${store%/*}"
+key Return
+check "a failed rename preserves the draft" '[.toast.style,.view,.query] | join("|")' 'failure|clipboard-name|  Shipping  '
+chmod u+w "${store%/*}"
+key Return
+check "the named copy stays selected after another arrives" '[.view,.selected.title] | join("|")' 'clipboard|Shipping'
+check_output "naming leaves the clipboard alone" "delivery date" get_clipboard
+close_launcher
+restart_launcher
+open_view builtin:clipboard-history
+type_text shipp
+check "the name is searchable after restart" "$titles" Shipping
+key ctrl+Return
+check_output "Copy still copies the original text" "return address" get_clipboard
+open_view builtin:clipboard-history
+type_text "return add"
+check "the original text still finds the named entry" "$titles" Shipping
+key ctrl+k
+type_text rename
+key Return
+check "Rename Entry starts with the saved name" .query Shipping
+key ctrl+u
+type_text Transit
+jq '(.entries[] | select(.text == "return address").name) = "Post"' "$store" >"$store.new" && mv "$store.new" "$store"
+saved_name() { call rootSearch.search '{"view":{"kind":"clipboard"},"query":"return add"}' | jq -r '.data[0].rows[0].title'; }
+check_output "the name changed during the edit" Post saved_name
+key Return
+check "a stale rename cannot replace a newer one" '[.toast.style,.query] | join("|")' 'failure|Transit'
+key Escape
+check "cancel returns to the updated entry" .selected.title Post
+key ctrl+r
+key ctrl+u Return
+check "clearing the name restores the automatic title" .selected.title "return address"
+
+echo "moving pins"
+key ctrl+shift+p ctrl+u
+type_text "delivery"
+check "the other entry is selected" .selected.title "delivery date"
+key ctrl+shift+p ctrl+u
+check "new pins start at the end" "($titles) | split(\"|\")[:2] | join(\"|\")" "return address|delivery date"
+key Down ctrl+alt+Up
+check "moving a pin keeps it selected" '[.selected.title, .selectedIndex, .toast.title] | join("|")' "delivery date|1|Pin moved"
+key ctrl+alt+Down
+check "it can move back" '[.selected.title, .selectedIndex] | join("|")' "delivery date|2"
+check_output "moving pins leaves the clipboard alone" "return address" get_clipboard
+
+echo "a copy expires during a rename"
+copy "near expiry"
+type_text "near expiry"
+key ctrl+r
+type_text Reminder
+jq '.entries[0].updatedAt -= 8 * 86400000' "$store" >"$store.new" && mv "$store.new" "$store"
+age_group() { call rootSearch.search '{"view":{"kind":"clipboard"},"query":"near expiry"}' | jq -r '.data[0].title'; }
+check_output "the copy has reached its retention limit" Earlier age_group
+key Return
+check "an expired entry cannot report a successful rename" .toast.title "This clipboard entry expired"
 
 exit $headless_fail

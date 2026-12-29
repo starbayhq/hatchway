@@ -28,8 +28,19 @@ Feature {
   function rebuild() {
     var entries = apps.library ? apps.library.sortedEntries("").map(function(row) { return row.entry })
       : (DesktopEntries.applications.values || []).filter(function(e) { return !e.noDisplay })
-    apps.candidates = entries.filter(function(e) { return e && e.id })
-      .map(function(e) { return Object.assign(Apps.appCandidate(e), { hotkey: Hotkeys.forApp(e, apps.hotkeys) }) })
+    var first = Object.create(null)
+    apps.candidates = entries.filter(function(e) { return e && e.id }).map(function(e) {
+      var app = Apps.appCandidate(e), name = app.title.trim().toLowerCase()
+      app.hotkey = Hotkeys.forApp(e, apps.hotkeys)
+      // Distinguish identical names, even across Favorites and Applications.
+      // Keep the IDs out of subtitle matching or “org” finds every one.
+      if (!first[name]) first[name] = app
+      else if (first[name].id !== app.id) {
+        first[name].displaySubtitle = first[name].appId + ".desktop"
+        app.displaySubtitle = app.appId + ".desktop"
+      }
+      return app
+    })
   }
 
   Component.onCompleted: later.restart()

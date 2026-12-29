@@ -3,6 +3,7 @@ const assert = require("node:assert/strict")
 const C = require("../core/ClipboardHistory.js")
 const Web = require("../core/Web.js")
 
+process.env.TZ = "America/New_York"
 const DAY = 86400000
 const now = new Date(2026, 10, 4, 15, 0).getTime()
 const text = (t) => ({ type: "text", text: t, hash: t, bytes: t.length, source: { name: "Ghostty", appId: "com.mitchellh.ghostty" } })
@@ -12,6 +13,9 @@ test("tells links, colors and files from text", () => {
     ["#1e1e2e", ["color"]], ["rgb(255, 0, 10)", ["color"]], ["file:///home/u/a%20b.png", ["file", "image"]], ["file:///a\nfile:///b", ["file"]]])
     assert.deepEqual(C.categorize(text(t)), want, t)
   assert.deepEqual(C.filePaths("file:///home/u/a%20b.png"), ["/home/u/a b.png"])
+  assert.deepEqual(C.categorize(text("localhost:8080/docs"), Web), ["link"])
+  assert.deepEqual(C.categorize(text("readme.md"), Web), ["text"])
+  assert.deepEqual(C.categorize({ ...text("example.org"), path: "/long" }, Web), ["text"])
   assert.deepEqual(["#1e1e2ecc", "rgba(1, 2, 3, 50%)"].map(C.colorHex), ["#cc1e1e2e", "#80010203"], "Qt wants the alpha first")
 })
 
@@ -25,8 +29,12 @@ test("only complete text and links offer a draft or quicklink, with Paste still 
   }
   for (const copy of [text("file:///tmp/example"), { ...text("https://example.org"), path: "/long" }, { type: "image", path: "/image" }])
     assert.ok(!actions(copy, "draft").some(id => id === "draft" || id === "save-quicklink"))
-  for (const link of ["https://example.org", "localhost:8080/docs"]) assert.ok(actions(text(link)).includes("save-quicklink"))
-  for (const other of ["readme.md", "a note", "https://x:99999", "javascript:alert(1)"]) assert.ok(!actions(text(other)).includes("save-quicklink"))
+  const webActions = (copy) => actions(copy).filter(id => ["open-link", "open-private", "save-quicklink"].includes(id))
+  for (const link of ["https://example.org", "localhost:8080/docs", "docs.rs/serde", "  example.org  "])
+    assert.deepEqual(webActions(text(link)), ["open-link", "open-private", "save-quicklink"], link)
+  for (const other of ["readme.md", "a note", "https://x:99999", "javascript:alert(1)", "mailto:me@example.org"])
+    assert.deepEqual(webActions(text(other)), [], other)
+  assert.deepEqual(webActions({ ...text("https://example.org"), path: "/long" }), [])
 })
 
 test("a second copy counts and moves up; what the launcher copies itself doesn't count", () => {
@@ -44,6 +52,47 @@ test("a new copy replaces the old file reference without losing the pin", () => 
   const next = C.add(pinned, { ...copy, path: "/new/copy.txt" }, now + 1)
   assert.deepEqual([next[0].path, next[0].pinned, next[0].copyCount], ["/new/copy.txt", 0, 2])
   assert.deepEqual(C.orphanedPaths(pinned, next), ["/old/copy.txt"])
+})
+
+test("a name finds a copy without replacing its content, source or pin", () => {
+  const image = { type: "image", path: "/image.png", hash: "pic" }
+  const copies = C.setPinned(C.add(C.add([], image, now), text("first line"), now), "pic", true)
+  let entries = C.rename(C.rename(copies, "pic", "Design [2]"), "first line", "Release notes")
+  const find = (query, filter = "all") => C.sections(entries, query, filter, now, () => "").flatMap(s => s.rows.map(r => r.title))
+  assert.deepEqual(find("[2]", "pinned"), ["Design [2]"])
+  assert.deepEqual(find("design", "text"), [])
+  assert.deepEqual(find("image"), ["Design [2]"])
+  assert.deepEqual(find("NOTES"), ["Release notes"])
+  assert.deepEqual(find("line Ghostty"), ["Release notes"])
+  assert.equal(C.detail(entries[0]).text, "first line")
+  assert.equal(C.detail(entries[1]).image, image.path)
+  assert.deepEqual(C.rename(C.rename(entries, "pic", ""), "first line", ""), copies)
+  entries = C.add(entries, text("first line"), now + 1)
+  assert.deepEqual(find("first line"), ["Release notes"])
+  assert.equal(entries[0].copyCount, 2)
+  assert.ok(copies.every(e => !e.name), "a failed write can keep the previous save")
+})
+
+test("moving a pin skips deleted copies, keeps their places for Undo and checks the neighbor", () => {
+  let entries = []
+  for (const id of ["a", "b", "c"]) entries = C.setPinned(C.add(entries, text(id), now), id, true)
+  entries = C.setDeleted(entries, "b", now)
+  const saved = structuredClone(entries)
+  const moves = (id) => C.actionsFor(entries.find(e => e.id === id), "App", "", "", Web, entries)
+    .filter(a => a.id.startsWith("pin-")).map(a => a.id)
+  assert.deepEqual(moves("a"), ["pin-later:c"])
+  assert.deepEqual(moves("c"), ["pin-earlier:a"])
+  const moved = C.movePin(entries, "a", moves("a")[0])
+  assert.deepEqual(entries, saved)
+  assert.deepEqual(moved.map(e => e.id), entries.map(e => e.id))
+  assert.throws(() => C.movePin(moved, "a", "pin-later:c"), /changed/)
+  assert.throws(() => C.movePin(C.setDeleted(entries, "b", null), "c", "pin-earlier:a"), /changed/)
+  const restored = C.setDeleted(moved, "b", null)
+  assert.deepEqual(C.sections(restored, "", "pinned", now, () => "")[0].rows.map(r => r.title), ["c", "b", "a"])
+  assert.deepEqual(C.movePin(moved, "a", "pin-earlier:c"), saved)
+  const tied = entries.map(e => ({ ...e, pinned: 0 }))
+  const reordered = C.movePin(tied, "c", "pin-later:a")
+  assert.deepEqual(C.sections(reordered, "", "pinned", now, () => "")[0].rows.map(r => r.title), ["a", "c"])
 })
 
 test("old copies go, but never a pinned one or a file another copy still needs", () => {
@@ -125,11 +174,31 @@ test("a literal phrase can cross from the end of the searchable text into the ap
   assert.deepEqual(find("image Image Viewer"), ["Image"])
 })
 
+test("Yesterday starts at local midnight even when the clocks change at midnight", () => {
+  for (const [zone, date] of [["America/New_York", "2026-03-08"], ["America/New_York", "2026-11-01"], ["America/Santiago", "2026-09-05"]]) {
+    process.env.TZ = zone
+    const midnight = Date.parse(date + "T00:00:00")
+    const entries = C.add(C.add([], text("earlier"), midnight - 1), text("yesterday"), midnight)
+    const groups = C.sections(entries, "", "all", midnight + 26 * 3600000, () => "")
+    assert.deepEqual(groups.map(s => [s.title, s.rows[0].title]), [["Yesterday", "yesterday"], ["Earlier", "earlier"]])
+  }
+  process.env.TZ = "America/New_York"
+})
+
+test("copied files match their displayed paths and their original URIs", () => {
+  const list = "file:///tmp/a%20b.txt\r\nfile:///tmp/caf%C3%A9%23.css\r\n"
+  const entries = C.add(C.add([], text(list), now), text("a%20b.txt"), now)
+  const cache = { entries, titles: [], paths: [] }
+  const find = (q) => C.sections(entries, q, "all", now, () => "", cache).flatMap(s => s.rows.map(r => r.title))
+  for (const q of ["a b", "a b.txt", "CAFÉ", "/tmp/café#", "caf%c3%a9"]) assert.deepEqual(find(q), ["2 Files"], q)
+  assert.deepEqual(find("a%20b"), ["a%20b.txt", "2 Files"])
+})
+
 test("narrowing a search keeps the same rows through edits, filter changes and midnight", () => {
   let entries = C.add([], text("Alpha (notes)"), now)
   entries = C.add(entries, text("https://alpha.org"), now - DAY)
   entries = C.setPinned(C.add(entries, text("Beta"), now), "Beta", true)
-  const cache = { entries, titles: [] }
+  const cache = { entries, titles: [], paths: [] }
   function compare(query, filter = "all", time = now) {
     const args = [entries, query, filter, time, (at, t) => String(t - at)]
     assert.deepEqual(C.sections(...args, cache), C.sections(...args), query)

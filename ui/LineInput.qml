@@ -24,6 +24,10 @@ TextInput {
   property bool locked: false
   // An alias is a single word.
   property bool allowSpaces: true
+  // A query can be opened as a URL, saved or passed on to a command.
+  property bool requireWhole: false
+  property bool replacing: false
+  readonly property int limit: 2000
   // Which Ctrl keys step the caret: "emacs" B/F, "vim-motions" H/L.
   property string caretKeys: "emacs"
   property color caretColor: field.color
@@ -32,6 +36,7 @@ TextInput {
   property var keyFilter: null
 
   signal edited(string text)
+  signal tooLong()
   signal pressed()
   signal keyReleased(int key)
 
@@ -46,7 +51,8 @@ TextInput {
   // Room for the caret after the last character of text that fills the field.
   rightPadding: field.caretWidth
   // Far beyond any search, and short enough that a huge paste can't stall it.
-  maximumLength: 2000
+  // One extra slot lets us catch an overflowing native paste too.
+  maximumLength: field.limit + (field.requireWhole ? 1 : 0)
 
   // One line, and no half of an emoji: a URL can't be made from that.
   function clean(text) {
@@ -57,11 +63,12 @@ TextInput {
   onValueChanged: if (field.text !== field.value) field.text = field.value
   onTextChanged: {
     field.holdCaret()
-    if (field.text === field.value) return
-    if (field.locked) {
+    if (field.replacing || field.text === field.value) return
+    if (field.locked || (field.requireWhole && field.text.length > field.limit)) {
       var place = field.cursorPosition - field.text.length + field.value.length
       field.text = field.value
       field.cursorPosition = Math.max(0, place)
+      if (!field.locked) field.tooLong()
       return
     }
     var text = field.clean(field.text)
@@ -78,10 +85,21 @@ TextInput {
   function insertText(text) {
     if (field.readOnly || field.locked) return
     var from = field.selectionStart, to = field.selectionEnd
-    text = field.clean(field.clean(text).slice(0, field.maximumLength - field.length + to - from))
+    var room = field.limit - field.length + to - from
+    text = field.clean(text)
+    if (text.length > room) {
+      if (field.requireWhole) { field.tooLong(); return }
+      text = field.clean(text.slice(0, room))
+    }
     if (!text) return
     field.startUndoStep()
-    if (from < to) field.remove(from, to)
+    if (from < to) {
+      // Don't search for the intermediate text or discard a command's
+      // arguments while replacing the selection with the same query.
+      field.replacing = true
+      field.remove(from, to)
+      field.replacing = false
+    }
     field.insert(field.cursorPosition, text)
   }
 

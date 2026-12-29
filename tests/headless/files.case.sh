@@ -13,6 +13,9 @@ before_launch() {
   echo '$(touch pwned)' >"$home/Documents/odd \$(touch pwned) \"name\".txt"
   touch -d "2 days ago" "$home/Documents/old report.txt"
   cp "$HEADLESS_DIR/icons/firefox.svg" "$home/Pictures/logo.svg"
+  mkdir -p "$home/Archive/estimate.pdf-backup"
+  touch "$home/Archive/"{Estimate.pdf,estimate.pdf.txt,"estimate #50%?.txt"}
+  touch -d "2 days ago" "$home/Archive/estimate.pdf"
   printf '<xbel>\n<bookmark href="file://%s/Pictures/logo.svg" modified="2026-01-02T00:00:00Z" visited="2026-01-02T00:00:00Z">\n<bookmark href="file://%s/gone.txt" modified="2026-01-03T00:00:00Z" visited="2026-01-03T00:00:00Z">\n</xbel>\n' "$home" "$home" >"$home/.local/share/recently-used.xbel"
 }
 start_session 1280x800 1
@@ -63,16 +66,41 @@ check "Tab goes into the one selected" '.query' "~/Documents/"
 check "folders come first" "$names" 'taxes|odd $(touch pwned) "name".txt|old report.txt|report.txt'
 key Down
 check_output "an odd name is only a name" '$(touch pwned)' detail .text
-copy_name() { key ctrl+k; type_text "$1"; key Return; check_output "$1" "$2" get_clipboard; }
-copy_name "Copy File Name" 'odd $(touch pwned) "name".txt'
+copy_name() {
+  key ctrl+k
+  type_text "$1"
+  check "finds $2 by $1" '.panel.actions | join("|")' "$2"
+  key Return
+  check_output "$2" "$3" get_clipboard
+}
+copy_name "copy name" "Copy File Name" 'odd $(touch pwned) "name".txt'
 [[ -e $HEADLESS_DIR/home/pwned || -e $HEADLESS_DIR/pwned ]] && bad "a file name ran as a command" || pass "and runs nothing"
 open_view builtin:search-files
 type_text "~/Doc"
 check "a folder can be selected again" .selected.title Documents
-copy_name "Copy Folder Name" Documents
+copy_name "name  copy" "Copy Folder Name" Documents
 open_view builtin:search-files
 
-grep -iE 'report|readme|logo|documents' "$HEADLESS_DIR/calls.log" && bad "a search or a name is on a command line" || pass "no search or name is on a command line"
+echo "exact names and local file addresses"
+type_text "estimate.pdf"
+check "the whole name beats an extra extension" .selected.title "estimate.pdf"
+key ctrl+u
+type_text "~/Archive/Estimate.pdf"
+check "an exact path beats a folder and a case variant" .selected.title "Estimate.pdf"
+key ctrl+u
+type_text "~/Archive/estimate #"
+key ctrl+alt+c
+check "the selected file is copied" .opened false
+open_view builtin:search-files
+key ctrl+v
+check "pasting Copy File resolves the escaped name" "$names" "estimate #50%?.txt"
+key ctrl+a
+type_text "file://$HEADLESS_DIR/home/Archive/estimate"
+check "a missing address never resolves to a prefix" '[.searchPending, (.rows|length)]|join("|")' 'false|0'
+key ctrl+a
+type_text "file://$HEADLESS_DIR/home/Archive/Estimate.pdf%00/"
+check "a malformed address yields no paths" "$names" ""
+grep -iE 'report|readme|logo|documents|estimate' "$HEADLESS_DIR/calls.log" && bad "a search or a name is on a command line" || pass "no search or name is on a command line"
 
 echo "what can be done"
 key ctrl+a
@@ -95,10 +123,21 @@ check_output "Ctrl+Alt+C copies the file" "file://$HEADLESS_DIR/home/Documents/r
 open_view builtin:search-files
 settle
 forget_calls
+key ctrl+k
+type_text "trash"
+check "Trash is about the original file" .panel.actions[0] "Move to Trash"
+report=$HEADLESS_DIR/home/Documents/report.txt
+printf 'different numbers\n' >"$report.new"
+touch -r "$report" "$report.new"
+mv "$report.new" "$report"
+key Return
+check "a replacement with the same size and date is protected" .toast.title "File changed or removed. Check the selection."
+check_output "the replacement preview loads" "different numbers" detail .text
+check_output "the new file never reached Trash" 0 call_count gio
 touch "$HEADLESS_DIR/reject-trash"
 sed -i '/^exit 0/i [[ -f $HEADLESS_DIR/reject-trash ]] \&\& exit 1' "$HEADLESS_DIR/fakebin/gio"
 key ctrl+d
-check "a failed Trash action keeps the file selected" '[.toast.style, .selected.title] | join("|")' "failure|report.txt"
+check "a failed Trash action keeps the file selected" '[.toast.title, .selected.title] | join("|")' "Could not move report.txt to the Trash|report.txt"
 rm "$HEADLESS_DIR/reject-trash"
 forget_calls
 wtype -M ctrl -P d -s 950 -p d -m ctrl
@@ -141,12 +180,16 @@ rmdir "$HEADLESS_DIR/run/hatchway/files.list.new"
 echo "$original" >"$config"
 check "correcting the settings restores results" "$names" taxes
 # Put the exact name beyond the first batch regardless of directory order.
-mkdir "$HEADLESS_DIR/home/Archive"
 touch "$HEADLESS_DIR/home/Archive"/{annual{001..401},annual,nnu-summary}.txt
 printf 'Archive/%s\n' annual{001..401}.txt annual.txt nnu-summary.txt >>"$HEADLESS_DIR/run/hatchway/files.list"
 key ctrl+u
 type_text "annual"
 check "an exact name beats hundreds of prefixes" .selected.title annual.txt
+touch "$HEADLESS_DIR/home/Archive"/ledger.pdf{.{001..401},}
+printf 'Archive/%s\n' ledger.pdf.{001..401} ledger.pdf >>"$HEADLESS_DIR/run/hatchway/files.list"
+key ctrl+u
+type_text "ledger.pdf"
+check "a complete name beats hundreds of numbered copies" .selected.title ledger.pdf
 key ctrl+u
 type_text "nnu"
 check "a prefix beats hundreds of partial matches" .selected.title nnu-summary.txt
@@ -173,5 +216,26 @@ touch "$many"/item{1000..6000}
 last=$(find "$many" -mindepth 1 -maxdepth 1 -printf '%f\n' | tail -n 1)
 type_text "~/Many/$last"
 check "an explicit path finds even the last name in a large folder" "$names" "$last"
+
+echo "leaving a folder"
+work="$HEADLESS_DIR/home/Work"
+mkdir -p "$work/"{April,May/Receipts}
+key ctrl+a
+type_text "~/Work/May"
+key Tab Tab
+check "Tab can reach an empty folder" '[.query,.searchPending,.selected == null]|join("|")' '~/Work/May/Receipts/|false|true'
+way_out() { window_get emptyInfo | jq '.emptyInfo.message | contains("Shift+Tab")'; }
+check_output "it explains how to get back" true way_out
+key shift+Tab shift+Tab
+check "each Shift+Tab goes up once and selects the folder" '[.query,.selected.title]|join("|")' '~/Work/|May'
+key ctrl+z
+check "Undo returns inside" .query '~/Work/May/'
+key shift+Tab
+check "back on the second folder" '[.selectedIndex,.selected.title]|join("|")' '2|May'
+key ctrl+comma
+check "Settings opened" .view settings
+mkdir "$work/February"
+key Escape
+check "Back follows a moved folder" '[.selectedIndex,.selected.title]|join("|")' '3|May'
 
 exit $headless_fail

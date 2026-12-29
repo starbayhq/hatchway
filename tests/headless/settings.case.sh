@@ -113,6 +113,7 @@ key ctrl+u
 type_text "~/Projects/"
 key Return
 check "Enter adds it" "$titles" "~|~/Projects|Add Folder…"
+check "the new folder takes the Add row's place" .selected.title "~/Projects"
 check_output "and saves it" '["~","~/Projects"]' saved .fileSearchScopes
 key Up ctrl+d
 check "Ctrl+D removes one" "$titles" "~/Projects|Add Folder…"
@@ -120,6 +121,16 @@ jq '.fileSearchScopes += ["~/Other"]' "$real" >"$real.new" && cat "$real.new" >"
 check "the list picks up another edit" "$titles" "~/Projects|~/Other|Add Folder…"
 key ctrl+t Return
 check "Undo keeps that edit" "$titles" "~|~/Projects|~/Other|Add Folder…"
+type_text "projects"
+key Return ctrl+a
+type_text "~/Draft"
+jq '.fileSearchScopes = ["~","~/Other"]' "$real" >"$real.new" && cat "$real.new" >"$real"
+folders() { call rootSearch.search '{"view":{"kind":"setting","key":"fileSearchScopes"}}' | jq -r '[.data[].rows[].title]|join("|")'; }
+check_output "the folder disappeared during the edit" "~|~/Other|Add Folder…" folders
+key Return
+check "a failed replacement keeps the draft" '[.view,.query,.toast.style]|join("|")' 'setting-text|~/Draft|failure'
+check_output "the removed folder stays removed" '["~","~/Other"]' saved .fileSearchScopes
+key Escape ctrl+u
 key Escape ctrl+u
 type_text "engines"
 key Return
@@ -152,6 +163,16 @@ check "and it is gone from the list" '[.rows[] | select(.itemId | startswith("se
 
 echo "editing the file by hand"
 key ctrl+u
+type_text "work day"
+key Return ctrl+a
+type_text "9"
+jq '.workHoursPerDay = 7' "$real" >"$real.new" && cat "$real.new" >"$real"
+work_day() { call rootSearch.search '{"view":{"kind":"settings"},"query":"work day"}' | jq -r '.data[0].rows[0].typeLabel'; }
+check_output "the work day changed during the edit" "7 Hours" work_day
+key Return
+check "a stale number stays in the editor" '[.view,.query,.toast.style]|join("|")' 'setting-text|9|failure'
+check_output "the newer number wins" 7 saved .workHoursPerDay
+key Escape ctrl+u
 type_text "clock"
 check "shows what the file says" .selected.typeLabel "24 Hours"
 jq '.clockFormat = "12h"' "$real" >"$real.new" && cat "$real.new" >"$real"

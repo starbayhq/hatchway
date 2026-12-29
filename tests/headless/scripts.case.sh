@@ -126,15 +126,37 @@ check_output "the last output is still available" abcabcxxyz copy_report
 
 # Start with an inline command due on the first opening, then change its mode.
 close_launcher
+cat >>"$folder/new.sh" <<'SCRIPT'
+# @raycast.argument1 { "type": "text", "placeholder": "Name" }
+printf %s "$1" >>"$HEADLESS_DIR/names"
+SCRIPT
 restart_launcher
 counter_title() { call rootSearch.search '{"query":"inline counter"}' | jq -r '.data[0].rows[0].title'; }
 check_output "the hidden launcher knows the inline command" "Inline Counter" counter_title
 rm "$HEADLESS_DIR"/{release,scanning}
 sed -i 's/Inline Counter/Manual Counter/; s/@raycast.mode inline/@raycast.mode compact\n# @raycast.needsConfirmation true/' "$folder/inline.sh"
+sed -i 's/Fresh Script/Fresh Label/' "$folder/new.sh"
 open_launcher
 check_output "the rescan is waiting" "" test -f "$HEADLESS_DIR/scanning"
+type_text fresh
+check "the previous script is still listed" .selected.title "Fresh Script"
+key Tab
+type_text Ada
+key Return
+check "Enter waits for current headers" '[.toast.title,.argValues.argument1] | join("|")' 'Still checking scripts. Try again.|Ada'
 sleep 0.7 # two inline timer ticks
 touch "$HEADLESS_DIR/release"
+fresh_title() { call rootSearch.search '{"query":"fresh"}' | jq -r '.data[0].rows[0].title'; }
+check_output "the command changed during argument entry" "Fresh Label" fresh_title
+key Return
+check "answers stay with the original script" '[.toast.title,.argValues.argument1] | join("|")' 'Script changed or removed. Find it again in Search.|Ada'
+key Escape
+check "leaving the field clears the old answer" '[.selected.title,.argValues.argument1 // "empty"] | join("|")' 'Fresh Label|empty'
+key Return
+type_text Bea
+key Return
+check_output "only a fresh answer reaches the replacement" Bea cat "$HEADLESS_DIR/names"
+key ctrl+u
 type_text "manual counter"
 check "the new command replaces the inline one" .selected.title "Manual Counter"
 key Return

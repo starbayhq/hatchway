@@ -33,8 +33,33 @@ Item {
   // Whether you left the command enabled.
   function isOn(id) { return feature.host.settings.doc?.commands[id]?.enabled !== false }
 
+  // For commands that can change in place. Give only the changed ones a new
+  // targetKey, keeping command text out of the list and other choices valid.
+  property var targets: null
+  function trackTargets(same) {
+    var next = Object.create(null), revision = (feature.targets?.revision || 0) + 1
+    feature.candidates.forEach(function(c) {
+      if (next[c.id]) return  // Root search keeps the first occurrence.
+      var old = feature.targets?.byId[c.id]
+      c.targetKey = old && same(old, c) ? old.targetKey : String(revision)
+      next[c.id] = c
+    })
+    feature.targets = { byId: next, revision: revision }
+  }
+
+  // Root search may still have the previous list. Check both its command
+  // and the displayed row, including when a question is answered.
+  function checkTarget(candidate, request, message) {
+    var current = feature.targets.byId[candidate.id]
+    if (!current || current.targetKey !== candidate.targetKey
+        || (request.targetKey !== undefined && request.targetKey !== current.targetKey))
+      throw new Error(message)
+  }
+
   // The command's own actions, About rows and question to ask first. `candidate`
   // carries the user's alias, ranking and whether it runs (RootSearch.decorate).
+  // A request from the UI carries the displayed row's targetKey (its URL by
+  // default). Check it before using arguments if the target can change in place.
   function commandActions(candidate) { return [{ id: "open", title: "Open Command", icon: "open" }] }
   // A Settings section or key for the action panel of a command or row.
   function settingsTarget(id) { return "" }
@@ -55,6 +80,7 @@ Item {
   // (with detail()) | "grid" (optional cellTitle(id) for the selection)
   // | "prompt" (one line of text, then submit()),
   // placeholder, filters: [{id, title}], empty (core/EmptyStates.js), …}.
+  // Set restoreById if Back should follow a moved item instead of its position.
   property var kinds: []
   property var view: ({ layout: "list" })
   function viewSpec(view) { return feature.view }

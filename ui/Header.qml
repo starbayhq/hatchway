@@ -52,6 +52,7 @@ Item {
   component Field: LineInput {
     keyFilter: header.session.handleKey
     locked: header.session.blocked
+    onTooLong: header.session.showToast("failure", "Too long for this field (limit " + limit + ")")
     caretKeys: header.session.general.navigationBindings
     color: Look.foreground
     caretColor: Look.accent
@@ -71,6 +72,7 @@ Item {
     width: !pillStrip.visible ? header.queryRoom
       : Math.min(queryInput.fittedWidth, Math.max(header.queryRoom * 0.4, header.queryRoom - pills.width - Look.px(10)))
     value: header.session.query
+    requireWhole: true
     onEdited: function(text) { header.session.setQuery(text) }
     onPressed: {
       header.session.interrupt()
@@ -145,6 +147,7 @@ Item {
             // The strip has at least 60% of the room beside the filter button.
             width: Math.min(Look.px(200), header.queryRoom * 0.6 - Look.px(30), pillInput.fittedWidth)
             readOnly: pill.dropdown
+            requireWhole: !pill.dropdown
             value: pill.dropdown ? pill.framed(ScriptCommands.optionTitle(pill.modelData, pill.value)) : pill.value
             onEdited: function(text) { header.session.setArgument(pill.modelData.name, text) }
             onPressed: pill.press()

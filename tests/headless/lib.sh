@@ -123,6 +123,7 @@ prepare_files() {
     pkill killall systemctl loginctl busctl powerprofilesctl pactl wpctl playerctl brightnessctl \
     setsid systemd-run xdg-terminal-exec <"$headless_here/stub.sh" >/dev/null && chmod +x -- *)
   echo '[]' >"$d/stub-output/hyprctl.clients"
+  echo ok >"$d/stub-output/hyprctl.dispatch"
   : >"$d/calls.log"
 
   printf 'output HEADLESS-1 mode --custom %s scale %s\nxwayland disable\ndefault_border none\n' "$size" "$scale" >"$d/sway.conf"

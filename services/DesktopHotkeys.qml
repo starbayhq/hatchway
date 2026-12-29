@@ -61,7 +61,7 @@ Item {
   Process {
     id: probe
     property string check: ""
-    command: ["bash", "-c", 'set -o pipefail
+    command: ["timeout", "-k", "0.2", "2", "bash", "-c", 'set -o pipefail
       cd "$OMARCHY_PATH" || exit
       shopt -s nullglob globstar
       files=(bin/omarchy-menu-keybindings "$HOME"/.config/hypr/**/*.lua default/hypr/bindings/**/*.lua)
@@ -85,8 +85,9 @@ Item {
   Process {
     id: hotkeysHelp
     // An older help has no --records and would open instead. The sed adds the app
-    // behind each of Omarchy's own launchers.
-    command: ["bash", "-c", 'set -o pipefail
+    // behind each of Omarchy's own launchers. Allow for Omarchy's ten-second
+    // Lua limit, but don't let a stuck helper block every later refresh.
+    command: ["timeout", "-k", "0.2", "12", "bash", "-c", 'set -o pipefail
       cd "$OMARCHY_PATH/bin" && grep -q -- --records omarchy-menu-keybindings || exit 1
       status=0
       browser=$(omarchy-cmd-default-browser) || status=2

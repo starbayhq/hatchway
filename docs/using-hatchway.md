@@ -2,7 +2,8 @@
 
 [Search](#search) · [Calculator](#calculator) · [Switch windows](#switch-windows) · [Search files](#search-files) · [Web searches, addresses and quicklinks](#web-searches-addresses-and-quicklinks) · [Logbook](#add-to-logbook) · [Clipboard history](#clipboard-history) · [Emoji and symbols](#emoji-and-symbols) · [Switch theme](#switch-theme) · [Snippets](#snippets)
 
-The keys for all of this are in [Keyboard](keyboard.md), and [Script commands](script-commands.md) have a guide of their own.
+Press `F1` for shortcuts in the current view or field. See [Keyboard](keyboard.md) for the full list.
+[Script commands](script-commands.md) have a guide of their own.
 
 ## Search
 
@@ -13,22 +14,32 @@ search, a quicklink, Search Files or [Logbook](#add-to-logbook). A dot under an 
 - **Applications.** Press `↵` to switch to the app’s most recently used window or start it if none is open.
   `Shift+↵` asks for a new window. Hatchway recognizes terminal apps that Omarchy names after their command
   and web apps that specify a browser profile. Desktop shortcuts appear on the right. Hold `Ctrl` to see
-  the result numbers beside them.
+  the result numbers beside them. Apps with the same name show their desktop IDs beside it.
+  `Ctrl+Shift+C` copies the ID of any app. Paste the full name back into search, including `.desktop`
+  and the original capitalization, to find that entry.
 - **Short lists.** What you opened before for the same text comes first, and what you use a lot moves up. The starts of words
-  (`gc` or `gchr` for Google Chrome) and other spaces (`wifi`, `fire fox`) count too. Typos and shortened words
+  (`gc` or `gchr` for Google Chrome) and other spaces (`wifi`, `fire fox`) count too. Try `files search` for
+  **Search Files**. The matching words light up in the title even when you type them in reverse order.
+  Pasted spaces and hyphens can be nonbreaking. The search field keeps the text you pasted. Typos and shortened words
   (`nvim`) only show when nothing matches clearly, and at most 20 results do. A guess at something in
   Omarchy’s menu that acts at once, like installing an app, comes last under **Did you mean…**, so `↵` never runs it by accident.
   If you remove an alias and the command becomes a guess, select it again to run it.
 - **Omarchy’s menu.** Everything in it can be found from here, with where it lives, like *Appearance › Windows*. Add a
   word of that to narrow it down: `install zed`. Submenus open in place and follow the parents set by your menu
-  extensions. Toggles show a ✓ when they are on.
+  extensions. Menu items follow Omarchy’s display language. Search in that language, in English or in
+  both, like `system sperren` for Lock in German. Your own labels take precedence.
+  If an edit leaves invalid JSON in your menu file, Hatchway keeps the last valid menu until you fix it.
+  Toggles show a ✓ when they are on.
+  If Omarchy is still checking whether a command is available, Hatchway asks you to try again.
+  Changing or disabling a command while its actions or confirmation are open stops that choice from running.
   The panels on Omarchy’s bar are here too (`wifi`, `sound`, `battery`, `brightness`), as is the system monitor
   (`activity`), and everyday words work: `restart`, `sleep`, `color picker`, `do not disturb`.
   What removes something, resets a configuration or ends your session asks first.
 - **Seldom used commands**, like Create Quicklink or Calculator History, show once you type or pick *Commands* with
   `Ctrl+P`.
 - **Your own shortcuts.** `Ctrl+K` on a result lists what you can do with it: give it an alias, make it a
-  favorite, disable it, reset what Hatchway learned about it.
+  favorite, disable it, reset what Hatchway learned about it. Aliases ignore case, so `FM` and `fm` are the
+  same shortcut. If an alias changes elsewhere, Hatchway keeps your draft open and leaves the newer alias alone.
 - **Questions first.** Shutting down, restarting (also into the firmware setup), logging out, closing all of an
   app’s windows and clearing a history ask before they do it. `↵` confirms, `Esc` cancels.
 - **Messages** show in the footer. `Ctrl+T` opens what goes with one, like Undo or Copy Error Message.
@@ -64,28 +75,53 @@ returns to the main search. Your clipboard and the saved calculation stay as the
 
 ## Switch windows
 
-Every open window, the one you used last on top, so opening the list and pressing `↵` takes you back to it. `↵`
-goes to the window on its workspace. A minimized one comes back to the workspace you are on.
-Hatchway tells you if it can’t switch to the window. Reopening Hatchway cancels a pending app lookup or focus retry.
+Open **Switch Windows** and press `↵` to return to the previous window. Search by title, app or workspace.
+Try `firefox 2` or `minimized`. Titles and workspace labels update while you search.
 
-`Ctrl+D` asks one window to close. `Ctrl+Shift+D` asks before closing all the windows of that app.
-Any window opened while the question is on screen stays open.
+`↵` goes to a window on its workspace. A minimized window comes back to your current workspace.
+When Omarchy remembers where it came from, you’ll see **Minimized from 7**, for example.
+Search for it by that workspace number and press `Ctrl+Shift+R` to restore it there.
+
+`Ctrl+↵` brings any window here. `Ctrl+Shift+↵` enters or leaves fullscreen.
+`Ctrl+Shift+C` copies the window title. If a tab changes while the action panel is open,
+**Copy Window Title** copies the title you saw.
+
+`Ctrl+D` asks one window to close. You can move down and press it again for the next window.
+Leaving the list cancels individual requests still waiting their turn.
+`Ctrl+Shift+D` asks before closing all the windows of that app.
+Any window opened while the question is on screen stays open. If the selected window has closed,
+Hatchway tells you. Reopening Hatchway cancels a pending app lookup or focus retry.
+
+If Hyprland can’t supply the window list, press `↵` to retry. Your search and any action filter stay in place.
 
 ## Search files
 
-Finds files and folders by name in your home folder. Words can match the folders too: `proj readme` finds
-`~/Projects/hatchway/README.md`. An empty search shows files you opened recently. Hatchway forgets one you haven’t opened
-for two to three months. The pane on the right shows text, pictures, videos and what is in a folder. PDFs need `pdftoppm`,
-from `poppler`.
+Search by name in your home folder. Words can match folders too, so `proj readme` finds
+`~/Projects/hatchway/README.md`. A complete name such as `report.pdf` comes before `report.pdf.txt`.
+An empty search shows files you opened recently. Hatchway forgets one you haven’t opened for two to three months.
 
-Type a path to walk through folders: start with `~/` or `/`, and press `Tab` to go into the selected one.
+Start a path with `~/` or `/`. Press `Tab` to go into a folder and `Shift+Tab` to go up one level, even
+from an empty folder. `Ctrl+Z` undoes either step. Type a dot after the slash to see hidden names.
+You can also paste a single local `file://` address, including one from **Copy File**. If the file is gone,
+Hatchway leaves the address in place so you can edit it.
+
+The preview shows up to 12 KB of text, a picture, a video thumbnail, the first page of a PDF or up to 60 names
+in a folder. A note at the end tells you when there’s more. PDFs need `pdftoppm` from `poppler`.
+Use `Alt+PageUp` and `Alt+PageDown` to read the excerpt
+without changing the selection. `Alt+Home` and `Alt+End` jump to its start and end. On a small screen,
+`Ctrl+Shift+K` shows all the file details. Moving to another result cancels a slow preview.
+
 Use `Ctrl+K` → **Copy File Name** or **Copy Folder Name** for just the name, including any extension.
+You can press `Ctrl+K` and type `copy name` while the search is still running. The panel takes your typing
+right away. `↵` waits for the result. Changing the action filter or closing the panel cancels that request.
+`Ctrl+D` moves the selected item to the Trash. Hatchway checks the file again just before the move.
+If it changed or was replaced, Hatchway refreshes the list so you can check the selection.
 
-There is no index and nothing runs in the background: `fd` lists the names afresh when you open the view.
+`fd` lists the names afresh when you open the view. Leaving Search Files stops the scan and removes the list.
 Remove every entry under **Folders to Search** to stop scanning. You can still browse by path and open recent files.
 Changes to the folders and exclusions take effect when you return from Settings.
-If listing files takes over 15 seconds or a search takes over 5 seconds, Hatchway keeps your query and cancels
-any waiting keystrokes. Reopen **Search Files** to retry, or type a path to browse directly.
+If listing files takes over 15 seconds, a search takes over 5 seconds or a lookup fails, Hatchway keeps your
+query and cancels any waiting keystrokes. Reopen **Search Files** to retry, or type a path to browse directly.
 
 **Which files it finds** is up to the `fileSearch` settings, under File Search in [Settings](settings.md) or in
 `config.json`. What a Git repository ignores is left out as well, and so is what `.ignore` and `.fdignore` files name.
@@ -100,19 +136,36 @@ any waiting keystrokes. Reopen **Search Files** to retry, or type a path to brow
 
 - **Searches.** Google and DuckDuckGo take what you typed. Under Search Engines in [Settings](settings.md) you can
   add Brave, Kagi, Startpage, Ecosia, Bing, Qwant, Wikipedia, YouTube and GitHub, and choose which one is on top.
-- **Addresses.** Type `github.com/omarchy` or `localhost:3000` and `↵` opens it.
-- **Save as Quicklink.** Select a web address in search or Clipboard History, press `Ctrl+K` and choose
-  **Save as Quicklink**. Give it a name and press `↵`. The address stays unopened and the clipboard stays as it was.
+- **Addresses.** Type `github.com/omarchy`, `localhost:3000` or `[::1]:8080` and `↵` opens it.
+- **Open in Private Window.** Press `Ctrl+Shift+N` on an address, web search or web quicklink. Hatchway asks
+  Omarchy to open it in your default browser’s private mode and leaves it out of search history and suggestions.
+- **Copy Search Link.** Press `Ctrl+Alt+C` on a search or a quicklink that asks for text. You get the URL
+  with your answers filled in, ready to share. The browser stays closed. **Copy Template** (`Ctrl+Shift+C`)
+  copies the saved quicklink with its placeholders intact.
+- **Save as Quicklink.** Select a web address in search or Clipboard History and press `Ctrl+Shift+S`.
+  Give it a name and press `↵`. The address stays unopened and the clipboard stays as it was.
 - **Quicklinks** are your own links. **Create Quicklink** takes a name and a web address, a file or an app link like
   `mailto:me@example.com`. Put `{query}` or any other word in braces in a web address, such as
   `https://docs.rs/releases/search?query={crate}` or `localhost:3030?find={query}`, and Hatchway asks for it when you open the link.
-  The three of these you use most also take what you typed, below the results.
-  To reuse a link, select it and press `Ctrl+K` → **Duplicate Quicklink**. Give the copy a new name.
-  It keeps the address and placeholders, and you can edit it independently.
+  If you enter `[::1]:{port}/help pages/{topic}`, Hatchway asks for the port and topic and encodes the spaces.
+  Below the results, **Use … with** offers up to three of your most used links with one field.
+  A link like `localhost:{port}` appears there only when you type a valid port number.
+  The host and port appear beside the name so you can check where a search will go.
+  Press `Ctrl+R` to rename a quicklink or `Ctrl+E` to edit its address.
+  To reuse it, press `Ctrl+K` → **Duplicate Quicklink** and give the copy a new name.
+  It keeps the address, placeholders and tags, and you can edit it independently.
   If the address changes while you fill in a field or use the actions panel, Hatchway asks you to
-  select the quicklink again before sending any text.
+  select the quicklink again before sending any text. If the field you’re editing changes elsewhere, your draft
+  stays open and the newer value is preserved.
+- **Tags.** Press `Ctrl+Shift+T` on a saved quicklink, type a list such as `work, reference` and press `↵`.
+  Find it by typing `reference`, `#work` or a tag and part of its name, like `#work issue`.
+  To remove all its tags, clear the field and press `↵`.
 
-`Tab` moves from the search into the fields a command or quicklink asks for.
+From search, `Tab` takes you to the first field of a command or quicklink and `Shift+Tab` to the last. You can also choose
+**Copy Search Link** or **Open in Private Window** first. Fill in the fields and press `↵` to finish that
+action. If an answer needs correcting, `↵` retries the action you chose.
+`Esc` cancels it and clears the answers. If the command disappears,
+your answer stays in the field. Press `Esc` to leave it and return to your original search.
 
 ## Add to Logbook
 
@@ -145,7 +198,17 @@ Hatchway records the text, links, colors, files and pictures you copy, and the a
 it is installed**. It keeps the last 1000 for a week, and pinned ones until you delete them. A deleted one leaves the
 disk a minute later, so that Undo can bring it back. Press `Ctrl+P` to filter by type or choose **Pinned Entries**.
 
-On a file or a list of files, `Ctrl+Shift+C` copies the paths as text, one per line. `Ctrl+↵` copies the files.
+Press `Ctrl+R` to name an entry, including an image. You can search for the name, the original text or the source app.
+Copying the same thing again keeps its name. To restore the original title, press `Ctrl+R`, clear the field and press `↵`.
+Naming an entry leaves its contents and expiration date alone.
+
+Press `Ctrl+Shift+P` to pin a copy. Use `Ctrl+Alt+↑` or `Ctrl+Alt+↓` to move it earlier or later in Pinned.
+
+On a web address, `Ctrl+O` opens the browser and `Ctrl+Shift+N` asks for a private window. Both work on
+addresses like `example.org/guide` and `localhost:3000` too. New copies of these addresses appear in **Links**.
+
+Search for a copied file by the path in the preview, including spaces and accents. On a file or a list of files,
+`Ctrl+Shift+C` copies the paths as text, one per line. `Ctrl+↵` copies the files.
 
 When Hatchway knows which app made a copy, `Ctrl+K` → **Exclude App from Clipboard History** adds it to
 **Private Apps**. Future copies from that app stay out of history. Earlier entries stay put.
@@ -161,8 +224,8 @@ turn recording off in [Settings](settings.md). The history is on your disk, read
 ## Emoji and symbols
 
 **Search Emoji & Symbols** finds every Unicode 17 emoji by name, or by a word like `lol`, `congrats` or `ship`. The
-ones you pinned and used recently come first. On a pin, press `Ctrl+K` and choose **Move Pin Earlier** or
-**Move Pin Later** to change its place in Pinned. The same panel sets the skin tone for all emoji.
+ones you pinned and used recently come first. Move a pin with `Ctrl+Alt+↑` or `Ctrl+Alt+↓`, or press `Ctrl+K` and
+choose **Move Pin Earlier** or **Move Pin Later**. The same panel sets the skin tone for all emoji.
 
 ## Switch theme
 
@@ -172,13 +235,18 @@ Your Omarchy themes with a preview. `↵` applies one.
 
 **Create Snippet** saves text you use a lot, and `Ctrl+S` in Clipboard History saves an entry as one. Find it in the
 search or in **Search Snippets**: `↵` pastes it, `Ctrl+↵` copies, `Ctrl+E` edits it in your editor.
+If you choose Copy first and Hatchway asks for an argument, `↵` finishes the copy without pasting.
 
+Press `Ctrl+R` to rename a snippet. It stays selected if it moves in the list and still matches your search.
 Press `Ctrl+K` → **Duplicate Snippet** to save an independent copy under a new name. **Copy Snippet Template**
 puts the original text on the clipboard. Both keep placeholders exactly as written.
 
 Placeholders are filled in as you paste: `{clipboard}`, `{date}`, `{time}`, `{datetime}`, `{day}`, and
 `{argument name="Name" default="you"}`, which Hatchway asks for. Dates take a format and an offset:
 `{date format="yyyy-MM-dd" offset="+1d"}`.
+
+If the template changes while you’re filling in an argument, Hatchway keeps the field open and stops the copy
+or paste. Press `Esc` to drop the old value and review the updated snippet.
 
 `{clipboard}` needs readable text. If the read fails or you reopen Hatchway while it waits, the snippet leaves
 your clipboard alone. If Hatchway can’t save an edit from your editor, fix the storage problem and press

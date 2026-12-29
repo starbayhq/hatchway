@@ -12,13 +12,14 @@ import "features"
 Item {
   id: backend
 
-  readonly property string version: "0.1.20"
+  readonly property string version: "0.1.21"
   readonly property var paths: Paths.resolve(function(name) { return Quickshell.env(name) })
   readonly property string desktop: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? "hyprland" : "unknown"
   readonly property double startedAt: Date.now()
 
   property var appLibrary: null
   property bool launcherOpen: false
+  property string activeView: ""
   // Whether the launcher window holds the keyboard.
   property bool launcherHasKeyboard: false
 
@@ -64,6 +65,7 @@ Item {
 
   // Several features usually change together, at startup most of all.
   function rebuildSoon() { rebuildTimer.restart() }
+  function rebuildNow() { rebuildTimer.stop(); rootSearch.rebuild() }
   Timer { id: rebuildTimer; interval: 30; onTriggered: rootSearch.rebuild() }
 
   function featureForView(view) {
@@ -105,6 +107,10 @@ Item {
 
   function performAction(data) {
     var request = Object.assign({ action: "open", query: "", arguments: {} }, data), feature = backend.featureForRow(request.id)
+    // A panel or question can still show a command disabled elsewhere.
+    // Explicit hotkeys and CLI calls have no displayed row.
+    if (feature === rootSearch && request.targetKey !== undefined && !rootSearch.isOn(request.id))
+      throw new Error("This command is disabled")
     if (request.action === "open-settings") return preferences.openTarget(feature.settingsTarget(request.id))
     request.rawQuery = request.query
     request.query = request.query.trim()
@@ -169,7 +175,9 @@ Item {
   BrowserOpener {
     id: browserOpener
     directory: backend.paths.runtime
-    onFailed: function(message) { backend.toast("failure", message) }
+    // This opening already closed Hatchway. A late failure must not
+    // replace an Undo in a newly opened launcher.
+    onFailed: function(message) { backend.hud(message, "failure") }
   }
 
   function hud(text, style) { hudService.show(text, style) }

@@ -2,6 +2,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import qs.Commons
 import qs.Ui
 import "services"
@@ -20,6 +21,18 @@ ShellRoot {
   readonly property var apps: JSON.parse(appsFile.text())
   property var launches: []
   readonly property var launcher: pluginLoader.item && pluginLoader.item.launcher
+
+  // Simulate another shell overlay taking the keyboard after an opening.
+  LazyLoader {
+    id: otherOverlay
+    PanelWindow {
+      implicitWidth: 40
+      implicitHeight: 40
+      WlrLayershell.namespace: "headless-overlay"
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+    }
+  }
 
   FileView { id: appsFile; path: harness.dir + "/apps.json"; blockLoading: true }
   FileView { id: manifestFile; path: harness.pluginDir + "/manifest.json"; blockLoading: true }
@@ -185,6 +198,7 @@ ShellRoot {
     if (!harness.launcher) return { loaded: false }
     switch (request.op) {
       case "state": return harness.state()
+      case "otherOverlay": otherOverlay.active = request.show; return true
       case "performAndReopen": {
         // Reopen in the same turn, before the compositor can move focus.
         var w = harness.window()
@@ -207,6 +221,14 @@ ShellRoot {
       case "draftReleased": {
         var writers = harness.findAll(harness.window().backend, o => typeof o.edit === "function" && o.snippet !== undefined, false)
         return writers.length === 1 && writers[0].snippet === null
+      }
+      case "filePreviewReleased": {
+        var files = harness.window().backend.featureForView({ kind: "files" })
+        return !files.preview.of && !files.preview.detail && !Object.keys(files.shown.files).length
+      }
+      case "windowListReleased": {
+        var windows = harness.window().backend.featureForView({ kind: "windows" })
+        return !windows.clients.length && !windows.shown.length && !windows.windowRows.length && !windows.fetching && !windows.waiting
       }
       // Every item with this objectName, with any extra properties asked for.
       case "items": return harness.named(request.name).map(function(o) { return harness.describe(o, request.properties) })

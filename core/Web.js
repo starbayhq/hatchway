@@ -48,7 +48,9 @@ function fill(template, values) {
 
 // ---------------------------------------------------------- quicklinks
 
-var SAVE_QUICKLINK = { id: "save-quicklink", title: "Save as Quicklink", section: "save", icon: "link" }
+var SAVE_QUICKLINK = { id: "save-quicklink", title: "Save as Quicklink", shortTitle: "Save Link", shortcut: "Ctrl Shift S", section: "save", icon: "link" }
+var COPY_SEARCH = { id: "copy", title: "Copy Search Link", shortTitle: "Copy Link", shortcut: "Ctrl Alt C", section: "copy", icon: "copy" }
+var OPEN_PRIVATE = { id: "open-private", title: "Open in Private Window", shortTitle: "Private", shortcut: "Ctrl Shift N", section: "browser", icon: "privateWindow" }
 
 // Keep the chosen address with the prompt, even if another copy arrives.
 function quicklinkPrompt(text) {
@@ -66,22 +68,40 @@ function parseTarget(text) {
   if (/^https?:/i.test(t)) return hasHttpHost(t.replace(/\{\w+\}/g, "1"))
     ? { link: t.replace(/\s/g, "%20") } : { error: "That doesn’t look like a link" }
   if (/^(javascript|data|file|vbscript):\S/i.test(t)) return { error: "This kind of link can’t be opened" }
-  // A path, or a scheme that isn't really a host and its port.
-  const hostPort = /^(?:localhost|[\w.-]+\.[\w-]+):\d+(?:[\/?#]|$)/i.test(t)
+  // A port can also be a placeholder. Keep checking a numeric port
+  // even if it ends in junk, but allow app links like org.example.app:open.
+  const hostPort = /^(?:localhost:|[\w.-]+\.[\w-]+:(?:[+-]?\d|\{))/i.test(t)
   if (/^~?\//.test(t) || (!hostPort && /^[a-z][a-z0-9+.-]*:\S/i.test(t)))
     return placeholders(t).length ? { error: "Only web addresses can have {placeholders}" } : { link: t }
-  const bare = parseAddress(t.replace(/\{\w+\}/g, "x"))
-  return bare ? { link: bare.url.match(/^https?:\/\//)[0] + t } : { error: "That doesn’t look like a link" }
+  const link = t.replace(/ /g, "%20"), bare = parseAddress(link.replace(/\{\w+\}/g, "1"))
+  return bare ? { link: bare.url.match(/^https?:\/\//)[0] + link } : { error: "That doesn’t look like a link" }
 }
 
 // What a saved link asks for. The file could hold one parseTarget refuses.
 function asksFor(link) { return /^https?:/i.test(link) ? placeholders(link) : [] }
 
+function parseTags(text) {
+  const tags = [], seen = new Set()
+  for (const part of text.split(",")) {
+    const tag = part.trim().replace(/^#+/, "").trim().replace(/\s+/g, " ")
+    if (!tag || seen.has(tag.toLowerCase())) continue
+    seen.add(tag.toLowerCase())
+    tags.push(tag)
+  }
+  return tags
+}
+
+function quicklinkLabel(host, tags) {
+  if (!tags?.length) return host
+  return (host ? host + " · " : "") + tags.map(tag => "#" + tag).join(" ")
+}
+
 function quicklinkCandidate(q) {
-  const asks = asksFor(q.link), host = q.link.match(/^https?:\/\/(?:www\.)?([^\/:?#]+)/i)
+  const asks = asksFor(q.link), host = httpHost(q.link)
+  const label = quicklinkLabel(host, q.tags)
   return {
-    id: "quicklink:" + q.id, title: q.title, subtitle: "Quicklink", glyph: asks.length ? GLYPHS.search : GLYPHS.link,
-    keywords: host ? [host[1]] : [], url: q.link,
+    id: "quicklink:" + q.id, title: q.title, subtitle: "Quicklink", displaySubtitle: label, typeLabel: label ? "Quicklink" : "Command", tags: q.tags,
+    glyph: asks.length ? GLYPHS.search : GLYPHS.link, keywords: host ? [host.replace(/^www\./i, "").replace(/:\d+$/, "")] : [], url: q.link,
     arguments: asks.map((name) => ({ name: name, placeholder: name.charAt(0).toUpperCase() + name.slice(1).replace(/_/g, " "), required: true }))
   }
 }
@@ -100,13 +120,40 @@ var FILE_ENDINGS = "bz cc cs db go gz hs js kt md mk ml mm pl pm ps py rb rs sh 
 // Of those, the ones with well-known sites (docs.rs, bun.sh).
 var REAL_ENDINGS = "cc md ml mm pl pm ps py rs sh so tf".split(" ")
 
+// The part to show beside a quicklink. Leave out credentials, paths and queries.
+function httpHost(text) {
+  const authority = text.match(/^https?:\/\/([^\/?#]+)/i)?.[1] || ""
+  if (/[\s"<>\\]/.test(authority)) return ""
+  return authority.slice(authority.lastIndexOf("@") + 1)
+}
+
+function ipv4(name) {
+  // Leading zeroes may be read as octal or rejected by the browser.
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(name) && name.split(".").every(n => (n === "0" || n[0] !== "0") && Number(n) < 256)
+}
+
+function ipv6(name) {
+  // A trailing IPv4 address occupies two of the eight groups.
+  if (name.includes(".")) {
+    const start = name.lastIndexOf(":") + 1
+    if (!ipv4(name.slice(start))) return false
+    name = name.slice(0, start) + "0:0"
+  }
+  if (name === "::") return true
+  const sides = name.split("::")
+  if (sides.length > 2) return false
+  const groups = sides.filter(Boolean).join(":").split(":")
+  return (sides.length === 2 ? groups.length < 8 : groups.length === 8) && groups.every(g => /^[\da-f]{1,4}$/i.test(g))
+}
+
 // An explicit scheme allows intranet names and bracketed IPv6 addresses,
 // but a missing host or a malformed port still makes the link unusable.
 function hasHttpHost(text) {
-  const authority = text.match(/^https?:\/\/([^\/?#]+)/i)?.[1] || ""
-  const host = authority.slice(authority.lastIndexOf("@") + 1)
-  const m = host.match(/^(?:\[[\da-f:.]+\]|[^\s"<>\\:\[\]]+)(?::(\d{1,5}))?$/i)
-  return !!m && (!m[1] || Number(m[1]) <= 65535)
+  const host = httpHost(text)
+  const m = host.match(/^(\[[\da-f:.]+\]|[^:\[\]]+)(?::(\d{1,5}))?$/i)
+  if (!m || Number(m[2]) > 65535) return false
+  if (m[1][0] === "[") return ipv6(m[1].slice(1, -1))
+  return !/^\d+(\.\d+){3}$/.test(m[1]) || ipv4(m[1])
 }
 
 // {url, sure} for text that is a web address, else null. `sure` is false for a
@@ -115,12 +162,12 @@ function parseAddress(text) {
   var t = text.trim()
   if (!t || /[\s"<>\\^`{|}]/.test(t)) return null
   if (/^https?:/i.test(t)) return hasHttpHost(t) ? { url: t, sure: true } : null
-  var m = t.match(/^([^\/?#:]+)(:\d{1,5})?([\/?#].*)?$/)
+  var m = t.match(/^(\[[\da-f:.]+\]|[^\/?#:]+)(:\d{1,5})?([\/?#].*)?$/i)
   if (!m || (m[2] && Number(m[2].slice(1)) > 65535)) return null
   var name = m[1].toLowerCase()
   if (name === "localhost") return m[2] || m[3] ? { url: "http://" + t, sure: true } : null
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(name))
-    return name.split(".").every((n) => Number(n) < 256) ? { url: "http://" + t, sure: true } : null
+  if (name[0] === "[") return name.endsWith("]") && ipv6(name.slice(1, -1)) ? { url: "http://" + t, sure: true } : null
+  if (ipv4(name)) return { url: "http://" + t, sure: true }
   var labels = name.split(".")
   if (labels.length < 2 || !labels.every((l) => /^[a-z0-9\u00a1-\uffff]([a-z0-9\u00a1-\uffff-]{0,61}[a-z0-9\u00a1-\uffff])?$/.test(l))) return null
   var ending = labels[labels.length - 1]
@@ -136,11 +183,25 @@ function addressCandidate(url) {
 // Whether what was typed can go into a quicklink as it is.
 function takesText(q) { return asksFor(q.link).length === 1 }
 
-// "Use “…” with": the searches that take what was typed. `engineList`: from engines().
-function fallbacks(engineList, quicklinks) {
-  return engineList.map((e) => ({ id: "fallback:" + e.id, title: e.title, glyph: e.glyph, url: e.url }))
-    .concat(quicklinks.filter(takesText)
-      .map((q) => ({ id: "fallback:quicklink:" + q.id, title: q.title, glyph: GLYPHS.search, url: q.link })))
+// "Use “…” with": the searches that take what was typed.
+function searchFallback(e) {
+  return { id: "fallback:" + e.id, title: e.title, glyph: e.glyph, url: e.url }
+}
+
+function quicklinkFallback(q) {
+  return { id: "fallback:quicklink:" + q.id, title: q.title, subtitle: quicklinkLabel(httpHost(q.link), q.tags), glyph: GLYPHS.search, url: q.link }
+}
+
+// Keep the first three eligible searches in visit order, breaking ties by
+// file order. Reuse the same list for every edit unless a field is a port.
+function searchChoices(searches, links, used) {
+  const ranked = links.map((q, at) => ({ q, at, used: used["quicklink:" + q.id]?.anchor || 0 }))
+    .sort((a, b) => b.used - a.used || a.at - b.at)
+  const rows = list => searches.concat(list.slice(0, 3).map(r => quicklinkFallback(r.q)))
+  const acceptsWords = r => !/:\{\w+\}$/.test(httpHost(r.q.link))
+  const ports = rows(ranked)
+  const text = ranked.slice(0, 3).every(acceptsWords) ? ports : rows(ranked.filter(acceptsWords))
+  return { text, ports }
 }
 
 // Private pages handed to the browser by services/BrowserOpener.qml.
@@ -169,5 +230,6 @@ function logbookPage(origin, text) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { ENGINES, engines, placeholders, fill, parseTarget, parseAddress, SAVE_QUICKLINK, quicklinkPrompt, redirectPage, logbookPage }
+  module.exports = { ENGINES, engines, placeholders, fill, parseTarget, parseAddress, SAVE_QUICKLINK, COPY_SEARCH, OPEN_PRIVATE,
+    parseTags, quicklinkPrompt, quicklinkCandidate, quicklinkFallback, redirectPage, logbookPage }
 }

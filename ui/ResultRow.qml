@@ -11,7 +11,7 @@ Item {
   required property int index
   required property string rowKind
   required property string itemId
-  required property string targetUrl
+  required property string targetKey
   required property string title
   required property string subtitle
   required property string glyph
@@ -23,6 +23,7 @@ Item {
   required property bool checked
   required property bool iconless
   required property bool disabled
+  required property bool fallback
   required property bool favorite
   required property string calcInput
   required property string calcResult
@@ -55,7 +56,7 @@ Item {
   // click must not go to whatever took the place.
   function keyAt(x) {
     var cell = row.cells[row.columnAt(x)]
-    return cell ? cell.id : row.itemId + "\n" + row.targetUrl
+    return cell ? cell.id : row.itemId + "\n" + row.targetKey
   }
 
   signal hovered(var mouse)
@@ -74,7 +75,6 @@ Item {
   // A row found by its alias marks the badge, not letters of the title. The
   // fallback searches take any query, so nothing in them matched it.
   readonly property bool aliasMatched: row.needle.length > 0 && row.alias.indexOf(row.needle.toLowerCase()) === 0
-  readonly property bool fallback: row.itemId.startsWith("fallback:")
   // Keep the title and its ranges together so reusing a row never formats
   // a new title with the previous title's ranges.
   readonly property var match: row.isItem && row.needle && !row.aliasMatched && !row.fallback
@@ -84,6 +84,9 @@ Item {
   readonly property color titleColor: row.needle ? Util.alpha(row.ink, row.selected ? 0.78 : 0.7) : row.ink
   // Beside a detail pane.
   readonly property bool narrow: row.width < Look.px(500)
+  // Two quicklinks can have the same name. Keep their hosts visible
+  // in a narrow list, even if that costs the "Quicklink" label.
+  readonly property bool webQuicklink: row.typeLabel === "Quicklink" || row.itemId.startsWith("fallback:quicklink:")
   // Subtitle, marks and type label; the last two a step quieter still.
   readonly property real quiet: row.selected ? 0.65 : 0.55
 
@@ -296,7 +299,7 @@ Item {
       anchors.right: parent.right
       anchors.rightMargin: Look.px(12)
       height: parent.height
-      width: row.narrow && !row.typeLabel && !row.shortcutNumber ? 0 : Math.ceil(Math.max(Look.px(18), typeText.implicitWidth, row.typeLabel && !row.narrow ? longestLabel.advanceWidth : 0))
+      width: row.narrow && !typeText.text && !row.shortcutNumber ? 0 : Math.ceil(Math.max(Look.px(18), typeText.implicitWidth, row.typeLabel && !row.narrow ? longestLabel.advanceWidth : 0))
 
       TextMetrics {
         id: longestLabel
@@ -309,7 +312,7 @@ Item {
         visible: row.shortcutNumber === 0
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        text: row.typeLabel
+        text: row.narrow && row.webQuicklink ? "" : row.typeLabel
         color: row.ink
         opacity: row.quiet - 0.05
       }
@@ -386,7 +389,7 @@ Item {
       // What a long title leaves the subtitle: all it needs, up to a third.
       // Beside a detail pane the whole width goes to the title first.
       readonly property real gap: row.subtitle ? Look.px(8) : 0
-      readonly property real reserved: row.subtitle && !row.narrow ? Math.min(Math.ceil(wholeSubtitle.advanceWidth) + 1, Math.round(width / 3)) : 0
+      readonly property real reserved: row.subtitle && (!row.narrow || row.webQuicklink) ? Math.min(Math.ceil(wholeSubtitle.advanceWidth) + 1, Math.round(width / 3)) : 0
 
       TextMetrics {
         id: wholeSubtitle
